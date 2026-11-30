@@ -14,15 +14,17 @@
 
 평가는 eval_yamnet.py와 같은 규칙
     - 0.5초마다 최근 0.975초 → 클래스 확률, 최근 3번 중 2번 threshold 이상이면 확정, 같은 소리 5초 재알림 금지
-    - threshold 두 가지를 val(all)로 고르고 test로 보고: 재현율 목표 / 오알림 목표
+    - threshold 두 가지를 val로 고르고 test로 보고: 재현율 목표 / 오알림 목표 (못 맞추면 '목표 도달'에 아니오)
+    - 고르는 val 묶음은 --select-on (all = 한국 + 해외, korean = 한국만)
     - 같은 표에 YAMNet 그대로(max)와 지금 웹 기준(classes.yaml threshold)을 같이 넣어 비교
     - 어떤 모델을 쓸지는 val 결과로 추천 (test는 확인용)
 
 사용법
     python src/train_head.py                        # 학습 데이터 = 한국 + 해외 (기본)
     python src/train_head.py --train-on korean      # 비교 실험: 한국만 / overseas = 해외만
+    python src/train_head.py --select-on korean     # 멈출 시점 · 기준을 한국 val로 고름 (한국 거리 기준 비교)
 
-결과 (data/yamnet/head/<train-on>/)
+결과 (data/yamnet/head/<train-on>/, --select-on korean이면 <train-on>_sel-korean/)
     report.md                요약 보고서 (devlog · PR 설명에 옮겨 쓰기)
     head_logreg.json         웹용 가중치 (임시 형식 — 하민 님 H2 형식이 나오면 맞춤)
     head_mlp.json
@@ -47,7 +49,7 @@ import eval_yamnet as ev  # 같은 알림 규칙(two_of_three · count_alerts) �
 
 ROOT, YDIR = ev.ROOT, ev.YDIR
 # 분류기 확률은 1 근처에 몰려 있어서 0.99 위도 촘촘하게 봄 (0.99에서 멈추면 더 높은 기준을 못 봄)
-TOP = [0.991, 0.992, 0.993, 0.994, 0.995, 0.996, 0.997, 0.998, 0.999, 0.9995, 0.9999]
+TOP = [0.991, 0.992, 0.993, 0.994, 0.995, 0.996, 0.997, 0.998, 0.999, 0.9995, 0.9999, 0.99995, 0.99999]
 GRID = np.unique(np.round(np.concatenate([np.arange(0.01, 0.995, 0.01), TOP]), 4))      # 재현율 계산용
 GRID_FA = np.unique(np.round(np.concatenate([np.arange(0.02, 0.975, 0.02),
                                              np.arange(0.98, 0.9905, 0.002), TOP]), 4))  # 시간당 오알림 계산용
@@ -209,9 +211,9 @@ def recall(f, c, key, th, ds):
     return float((pos[key] >= th).mean()) if len(pos) else np.nan
 
 
-def pick(f, series, c, key, target, max_fa):
-    """val(all)에서: 재현율 목표 = 재현율 ≥ target인 가장 높은 값 / 오알림 목표 = 시간당 ≤ max_fa인 가장 낮은 값"""
-    ds = GROUPS["all"]
+def pick(f, series, c, key, target, max_fa, ds):
+    """val(ds)에서: 재현율 목표 = 재현율 ≥ target인 가장 높은 값 / 오알림 목표 = 시간당 ≤ max_fa인 가장 낮은 값
+    목표를 못 맞추면 가장 가까운 값을 쓰고 ok=False (보고서 '목표 도달'에 표시)"""
     rec = [(th, recall(f, c, key, th, ds)) for th in GRID]
     ok = [th for th, r in rec if r >= target]
     th_rec = max(ok) if ok else max(rec, key=lambda t: (t[1], t[0]))[0]
@@ -220,7 +222,7 @@ def pick(f, series, c, key, target, max_fa):
         if fa_per_hour(f, series, {key: th}, ds) <= max_fa:
             th_fa = float(th)
             break
-    return float(th_rec), (th_fa if th_fa is not None else float(GRID_FA[-1]))
+    return (float(th_rec), bool(ok)), ((th_fa, True) if th_fa is not None else (float(GRID_FA[-1]), False))
 
 
 # ---------------------------------------------------------------- 본체
@@ -228,6 +230,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--train-on", choices=["all", "korean", "overseas"], default="all",
                     help="학습에 쓸 데이터 (평가는 항상 같은 val · test)")
+    ap.add_argument("--select-on", choices=["all", "korean"], default="all",
+                    help="멈출 시점(val 손실) · threshold · 변환표 · 추천 모델을 고를 val 묶음")
     ap.add_argument("--hidden", type=int, default=256, help="mlp 은닉층 크기")
     ap.add_argument("--dropout", type=float, default=0.2)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -239,12 +243,13 @@ def main():
     ap.add_argument("--max-fa", type=float, default=1.0, help="오알림 목표: val 배경 시간당 오알림 (클래스마다)")
     args = ap.parse_args()
 
-    out = YDIR / "head" / args.train_on
+    sel = args.select_on
+    out = YDIR / "head" / (args.train_on if sel == "all" else f"{args.train_on}_sel-{sel}")
     out.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     np.random.seed(SEED)
     names, alert, web_th = load_classes()
-    print(f"클래스 {names} · 알림 대상 {alert} · 학습 데이터 {args.train_on} · 장치 {dev}")
+    print(f"클래스 {names} · 알림 대상 {alert} · 학습 데이터 {args.train_on} · 고르는 val {sel} · 장치 {dev}")
 
     # 데이터
     wtr, etr = load_emb("train", names)
@@ -255,7 +260,7 @@ def main():
     wtr, etr = wtr[k].reset_index(drop=True), etr[k]
     data = {sp: load_emb(sp, names) for sp in ("val", "test")}
     wva, eva = data["val"]
-    kv = wva["keep"].to_numpy(bool)
+    kv = (wva["keep"].astype(bool) & wva["dataset"].isin(GROUPS[sel])).to_numpy()   # 멈출 시점 · 변환표용
     print(f"[train] 조각 {len(wtr):,}개 · " + " · ".join(f"{c} {int((wtr['class'] == c).sum()):,}" for c in names))
     for sp, (w, _) in data.items():
         print(f"[{sp}] 조각 {len(w):,}개 (keep {int(w['keep'].sum()):,}) · 파일 {w['path16k'].nunique():,}개")
@@ -310,32 +315,38 @@ def main():
     pd.concat([f.assign(split=sp) for sp, f in files.items()]).to_csv(out / "files.csv", index=False,
                                                                        encoding="utf-8-sig")
 
-    settings = []   # (모델, 기준, {class: th})
+    settings, reached = [], {}   # (모델, 기준, {class: th}) · (모델, 기준) → 목표 도달 여부
     for s in srcs:
-        th_rec, th_fa = {}, {}
+        th_rec, th_fa, ok_rec, ok_fa = {}, {}, [], []
         for c in alert:
-            th_rec[c], th_fa[c] = pick(files["val"], series["val"], c, f"{s}_{c}", args.target_recall, args.max_fa)
+            (th_rec[c], a), (th_fa[c], b) = pick(files["val"], series["val"], c, f"{s}_{c}",
+                                                 args.target_recall, args.max_fa, GROUPS[sel])
+            ok_rec.append(a)
+            ok_fa.append(b)
         settings += [(s, "재현율 목표", th_rec), (s, "오알림 목표", th_fa)]
+        reached[(s, "재현율 목표")] = " / ".join("예" if x else "아니오" for x in ok_rec)
+        reached[(s, "오알림 목표")] = " / ".join("예" if x else "아니오" for x in ok_fa)
     settings.insert(0, ("yamnet", "지금 웹 (classes.yaml)", dict(web_th)))
 
     rows = []
     for s, how, ths in settings:
-        r = {"모델": s, "기준": how, "threshold": " / ".join(f"{ths[c]:g}" for c in alert)}
+        r = {"모델": s, "기준": how, "threshold": " / ".join(f"{ths[c]:g}" for c in alert),
+             "목표 도달": reached.get((s, how), "-")}
         for c in alert:
-            r[f"{c} 재현율 val·all"] = recall(files["val"], c, f"{s}_{c}", ths[c], GROUPS["all"])
+            r[f"{c} 재현율 val·{sel}"] = recall(files["val"], c, f"{s}_{c}", ths[c], GROUPS[sel])
         for c in alert:
             r[f"{c} 재현율 test·korean"] = recall(files["test"], c, f"{s}_{c}", ths[c], GROUPS["korean"])
         for c in alert:
             r[f"{c} 재현율 test·overseas"] = recall(files["test"], c, f"{s}_{c}", ths[c], GROUPS["overseas"])
         kk = {f"{s}_{c}": ths[c] for c in alert}
-        r["시간당 오알림 val·all"] = fa_per_hour(files["val"], series["val"], kk, GROUPS["all"])
+        r[f"시간당 오알림 val·{sel}"] = fa_per_hour(files["val"], series["val"], kk, GROUPS[sel])
         r["시간당 오알림 test·korean"] = fa_per_hour(files["test"], series["test"], kk, GROUPS["korean"])
         rows.append(r)
     table = pd.DataFrame(rows)
 
-    # 추천 모델: val(all) 오알림 목표에서 알림 대상 재현율 평균이 가장 높은 분류기 (test는 보지 않음)
+    # 추천 모델: val(sel) 오알림 목표에서 알림 대상 재현율 평균이 가장 높은 분류기 (test는 보지 않음)
     fa_rows = table[(table["기준"] == "오알림 목표") & table["모델"].isin(models)]
-    score = fa_rows[[f"{c} 재현율 val·all" for c in alert]].mean(axis=1)
+    score = fa_rows[[f"{c} 재현율 val·{sel}" for c in alert]].mean(axis=1)
     best = fa_rows.loc[score.idxmax(), "모델"]
     best_th = next(ths for s, how, ths in settings if s == best and how == "오알림 목표")
 
@@ -377,7 +388,7 @@ def main():
     cal_rows = []
     for name in models:
         cal = {"version": 1, "score": "head_v1", "model": name, "method": "isotonic",
-               "eval": {"set": "val", "n": int(wva.loc[kv, "path16k"].nunique()), "date": str(date.today())},
+               "eval": {"set": "val" if sel == "all" else f"val_{sel}", "n": int(wva.loc[kv, "path16k"].nunique()), "date": str(date.today())},
                "levels": ev.LEVELS, "classes": {}}
         kvw = wva[kv]
         ktw = wt[wt["keep"] & wt["dataset"].isin(GROUPS["korean"])]
@@ -398,7 +409,7 @@ def main():
          + " · ".join(f"{c} {int((wtr['class'] == c).sum()):,}" for c in names) + ")",
          "- 입력: YAMNet 임베딩 1,024개 (웹과 같은 0.975초) · 출력: " + " · ".join(names) + " 확률",
          "- 평가 규칙: eval_yamnet.py와 같음 (0.5초마다 · 3번 중 2번 · 같은 소리 5초 재알림 금지 · 파일 단위)",
-         f"- threshold는 val(all)로 고르고 test로 보고: 재현율 목표 ≥ {args.target_recall} / "
+         f"- 멈출 시점 · threshold · 변환표 · 추천 모델은 val({sel})로 고르고 test로 보고: 재현율 목표 ≥ {args.target_recall} / "
          f"오알림 목표 시간당 ≤ {args.max_fa}회 (클래스마다)",
          f"- 비교 기준 `yamnet` = YAMNet 그대로(max), `지금 웹` = classes.yaml threshold "
          + " / ".join(f"{web_th[c]}" for c in alert), ""]
@@ -429,7 +440,7 @@ def main():
           "- 비교 실험: `--train-on korean` / `overseas` (같은 한국 test로)", ""]
     (out / "report.md").write_text("\n".join(R), encoding="utf-8")
 
-    show = table[["모델", "기준", "threshold"] + [f"{c} 재현율 test·korean" for c in alert] + ["시간당 오알림 test·korean"]]
+    show = table[["모델", "기준", "threshold", "목표 도달"] + [f"{c} 재현율 test·korean" for c in alert] + ["시간당 오알림 test·korean"]]
     print("\n" + ev.md_table(show))
     print(f"\n추천 모델: {best} · threshold " + " · ".join(f"{c} {best_th[c]:g}" for c in alert))
     print(f"저장: {out.relative_to(ROOT)}/ (report.md · head_*.json · calibration_*.json · history.csv · files.csv)")
