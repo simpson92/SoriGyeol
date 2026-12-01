@@ -908,3 +908,49 @@ time python src/train_cnn.py        # 26m49s (특징 16.5분 + 학습 · 평가)
 - [ ] [하민] H2 가중치 형식 → 분류기 웹 적용(H6) → 폰 실측
 - [ ] (선택) CNN · 분류기를 시드 여러 개로 다시 학습해 차이가 진짜인지 확인
 - [ ] 실제 거리 녹음(⑨)이 생기면 세 모델을 그 소리로 다시 비교
+
+
+---
+
+## 2026-12-02 · 2단계 (5) — 분류기 웹용 파일 내보내기 (head_v1.json)
+
+### 한 일
+- 하민 님 형식 문서(`docs/head-format.md`, PR #18)에 맞춰 11-23 채택 분류기를 `web/models/head_v1.json`으로 내보냄 → H6(분류기 웹 적용) 입력 준비 끝
+- `src/export_head.py` 새로 작성: **다시 학습하지 않고** `train_head.py`가 저장해 둔 결과를 그대로 묶음 (다시 학습하면 기준 · 숫자가 조금 바뀔 수 있어서)
+- `.gitignore`의 `models/` 줄이 `web/models/`까지 무시해서 예외(`!web/models/`) 추가
+
+### 실행한 명령어
+```bash
+git switch -c data/export-head
+source .venv/bin/activate
+python src/export_head.py            # 기본: mlp · threshold siren=0.98 horn=0.991
+```
+
+### 만든 것
+| 항목 | 내용 |
+|---|---|
+| 원본 (git 제외) | `data/yamnet/head/all/head_mlp.json`(정규화가 이미 첫 층에 합쳐진 가중치) · `calibration_mlp.json`(val, 파일 3,671개, 11-23) |
+| 모델 | mlp 1024 → 256 (relu) → 3 (softmax) · 클래스 `["siren", "horn", "background"]` |
+| `threshold` | 사이렌 0.98 · 경적 0.991 (11-23 채택 A, 사람이 고른 값이라 옵션으로 받음) |
+| `calibration` | 변환표 점 사이렌 60개 · 경적 52개 (`method` · `eval` · `levels` · `classes`만) |
+| `check` | 한국 val keep 조각에서 클래스마다 1개, **그 클래스 확률이 0.6에 가장 가까운 조각** |
+| 크기 | 2.63MB (숫자 유효 6자리 · 공백 없이) |
+
+| check 조각 | siren | horn | background |
+|---|---|---|---|
+| 사이렌 (`1.자동차_322_1.wav` @ 14초) | **0.5967** | 0.0040 | 0.3993 |
+| 경적 (`1.자동차_31127_1.wav` @ 3초) | 0.0156 | **0.6069** | 0.3775 |
+| 배경 (`1.자동차_642_1.wav` @ 2초) | 0.3801 | 0.0201 | **0.5998** |
+
+### 확인
+- 파일을 쓰기 전에 head-format의 **웹 확인 6가지**를 Python으로 똑같이 함(version · input · 층 연결 · W/b 모양 · activation · classes.json의 id · threshold id) → 하나라도 틀리면 파일을 쓰지 않고 멈춤
+- 웹처럼 W · b · 입력을 float32로 바꿔 다시 계산 → check와 차이 **4.7e-07** (기준 1e-4) → 통과
+- 가짜 데이터로 하민 님 JS `runHead`(head-format.md 예시)를 node로 돌려도 차이 약 4e-7
+
+### 바로잡은 것
+- 처음에는 check에 "확률이 가장 높은 조각"을 골랐더니 답이 모두 1.0000 / 0.0000에 붙음(차이 3.8e-24) → 웹 계산이 조금 틀려도 같은 답이 나와서 시험이 안 됨 → **확률이 0.6 근처인 조각**으로 바꿈
+
+### 다음 할 일
+- [ ] [하민] H6 분류기 웹 적용: `loadHead('models/head_v1.json')` → 개발 정보 칸에 `checkDiff` · 분류기 ms 표시, YAMNet 방식 ↔ 분류기 방식 전환 (+ `lastEmbedding`이 `renderSound()`에서 null로 지워지는 것 정리)
+- [ ] H6 뒤: 같은 소리로 웹 · Python 확률 대조 → 폰 실측 2차 (불러오는 시간 길면 `--model logreg`로 다시 내보내기)
+- [ ] 실제 거리 녹음(⑨) 준비

@@ -1,0 +1,5 @@
+﻿날짜,작성자,구분,항목,세부내용,상태,관련
+2026-12-02,준형,Done,분류기 웹용 파일 내보내기,하민 님 head-format(H2)에 맞춰 11-23 채택 분류기(mlp · 사이렌 0.98 / 경적 0.991)를 다시 학습 없이 묶음 · 가중치 · 기준 점수 · 변환표 · check를 한 파일에 · 2.63MB,완료,src/export_head.py · web/models/head_v1.json
+2026-12-02,준형,Test,head_v1.json 확인,웹 확인 6가지를 Python으로 똑같이 통과 · 웹처럼 float32로 다시 계산한 차이 4.7e-07 (기준 1e-4),완료,web/models/head_v1.json
+2026-12-02,준형,Fix,check 조각 고르기,확률이 가장 높은 조각은 1.0 / 0.0에 붙어 계산 오류를 못 잡음 → 클래스 확률 0.6 근처 조각으로 변경,완료,src/export_head.py
+2026-12-02,준형,Chore,.gitignore 예외,models/ 줄이 web/models/까지 무시 → !web/models/ 추가,완료,.gitignore
