@@ -1,7 +1,7 @@
 # 점수 → 확률 변환표 형식 (calibration.json)
 
 웹이 "사이렌 · 확실/보통/낮음"처럼 **믿을 만한 정도**를 보여 주려고 쓰는 표예요.
-준형님이 한국 테스트셋으로 평가한 뒤 이 형식으로 만들어 주면, 웹이 그대로 읽어요.
+준형님이 검증셋으로 만들고 한국 테스트셋으로 확인한 뒤 이 형식으로 내보내면, 웹이 그대로 읽어요.
 
 - 정하는 사람: 하민 (웹이 읽는 형식)
 - 만드는 사람: 준형 (평가 결과로 출력)
@@ -15,7 +15,7 @@
   "version": 1,
   "score": "yamnet521_max",
   "method": "isotonic",
-  "eval": { "set": "korean_test", "n": 3044, "date": "2026-11-27" },
+  "eval": { "set": "val", "n": 3671, "date": "2026-11-23" },
   "levels": [
     { "min": 0.8, "name": "확실" },
     { "min": 0.5, "name": "보통" },
@@ -35,7 +35,7 @@
 | `version` | 형식 버전. 지금은 1 |
 | `score` | **어떤 점수를 변환하는 표인지**. 웹이 지금 쓰는 점수와 다르면 웹은 이 표를 무시함 |
 | `method` | 만든 방법 (`isotonic` 권장, `platt`도 가능하지만 x/y 점으로 바꿔서 출력) |
-| `eval` | 어느 데이터로 몇 개를 평가해 만들었는지 (기록용) |
+| `eval` | 어느 데이터로 몇 개를 써서 만들었는지 (기록용). **검증셋(`val`)으로 만들고 테스트셋으로 확인**해요 — 테스트셋으로 만들면 시험 문제로 공부한 셈이라 확인이 안 돼요 |
 | `levels` | 확률을 화면 글자로 바꾸는 구간. 위에서부터 `min` 이상이면 그 이름 |
 | `classes.<id>` | 클래스별 변환 점들. `id`는 classes.yaml의 id와 같아야 함 |
 
@@ -44,7 +44,7 @@
 | 값 | 뜻 |
 |---|---|
 | `yamnet521_max` | 지금 웹 방식: yamnet_map.yaml로 묶은 YAMNet 라벨 점수 중 최댓값 |
-| `head_v1` (예) | 나중에 YAMNet 위 작은 분류기를 붙이면 그 분류기 출력. 분류기를 바꾸면 이름도 바꾸고 표도 새로 만듦 |
+| `head_v1` | YAMNet 임베딩 위 작은 분류기 출력. 이 표는 `calibration.json`이 아니라 **분류기 파일 안 `calibration`**에 넣어요 (`docs/head-format.md`). 분류기를 바꾸면 이름도 바꾸고 표도 새로 만듦 |
 
 ## 규칙 (웹이 이렇게 계산해요)
 
@@ -75,7 +75,7 @@ cal = {
     "version": 1,
     "score": "yamnet521_max",
     "method": "isotonic",
-    "eval": {"set": "korean_test", "n": 3044, "date": "2026-11-27"},
+    "eval": {"set": "val", "n": 3671, "date": "2026-11-23"},
     "levels": [{"min": 0.8, "name": "확실"}, {"min": 0.5, "name": "보통"}, {"min": 0.0, "name": "낮음"}],
     "classes": {
         "siren": to_points(siren_scores, siren_labels),
