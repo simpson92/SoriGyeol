@@ -1,7 +1,7 @@
 // 소리결: 마이크 입력을 받아 소리 크기(dBFS)와 소리 종류를 화면에 보여 준다.
 // 소리는 브라우저 안에서만 분석하고 저장·전송하지 않는다.
 
-import { loadClassifier, loadTargets, analyze } from './classifier.js';
+import { loadModels, loadTargets, analyze, embed, MEDIAPIPE_VERSION } from './classifier.js';
 import { createStereoProbe, judgeStereo } from './stereo.js';
 import { createAlertEngine } from './alert.js';
 import { createApproachTracker, TREND_TEXT } from './approach.js';
@@ -53,6 +53,7 @@ const el = {
   stCorr: document.getElementById('stCorr'),
   stLag: document.getElementById('stLag'),
   thresholds: document.getElementById('thresholds'),
+  embedInfo: document.getElementById('embedInfo'),
   flash: document.getElementById('flash'),
   flashText: document.getElementById('flashText'),
 };
@@ -73,6 +74,8 @@ let shownDb = MIN_DB;        // 숫자가 너무 빨리 바뀌지 않게 부드�
 
 // 소리 분류 상태
 let classifier = null;
+let embedder = null;         // YAMNet 임베딩 모델 (못 불러오면 null, 분류는 그대로 동작)
+let lastEmbedding = null;    // 최근 0.975초 임베딩 1,024개 (H6 작은 분류기의 입력)
 let targets = [];            // 알림 대상 클래스 (web/classes.json에서 읽음)
 let ring = null;            // 최근 1초 오디오 (원형 버퍼)
 let ringPos = 0;
@@ -237,9 +240,15 @@ function resetStereo() {
 async function prepareClassifier() {
   try {
     const t0 = performance.now();
-    [classifier, targets] = await Promise.all([loadClassifier(), loadTargets()]);
+    let models;
+    [models, targets] = await Promise.all([loadModels(), loadTargets()]);
+    ({ classifier, embedder } = models);
+    if (models.embedderError) console.error('임베딩 모델 실패:', models.embedderError);
     const names = targets.map((t) => t.name).join(', ') || '없음';
     setModelStatus(`모델 준비 완료 (${((performance.now() - t0) / 1000).toFixed(1)}초) · 알림 대상: ${names}`);
+    el.embedInfo.textContent = embedder
+      ? `임베딩: 준비 완료 (MediaPipe ${MEDIAPIPE_VERSION}) · 감지를 시작하면 0.5초마다 1,024개를 꺼내요`
+      : `임베딩: 모델을 불러오지 못했어요 (${models.embedderError?.message ?? '알 수 없음'}) · 분류는 그대로 동작`;
   } catch (err) {
     console.error(err);
     setModelStatus('소리 분류 모델을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요. (소리 크기는 계속 볼 수 있어요)', true);
@@ -272,10 +281,34 @@ function classifyNow() {
   const result = analyze(classifier, windowed, audioCtx.sampleRate, targets);
   const ms = performance.now() - t0;
 
+  // 같은 0.975초로 임베딩 1개 (아직 분류기가 없으므로 꺼내기만 하고 개발 정보 칸에 표시, H6에서 사용)
+  if (embedder) {
+    const t1 = performance.now();
+    const { vector, windows } = embed(embedder, windowed, audioCtx.sampleRate);
+    renderEmbedding(vector, windows, performance.now() - t1);
+  }
+
   renderSound(result, ms);
 }
 
+// 개발 정보 칸: 임베딩 개수 · 앞 3개 값 · L2 크기 (같은 소리로 Python과 대조할 때 씀, 11-22 대조 표와 같은 항목)
+function renderEmbedding(vector, windows, ms) {
+  lastEmbedding = vector;
+  el.info.dataset.embedMs = ms.toFixed(0);
+  el.info.dataset.embedWindows = String(windows);
+  if (!vector) {
+    el.embedInfo.textContent = `임베딩: 결과가 1,024개가 아니에요 (조각 ${windows}개)`;
+    return;
+  }
+  let sq = 0;
+  for (let i = 0; i < vector.length; i++) sq += vector[i] * vector[i];
+  el.embedInfo.textContent =
+    `임베딩: ${vector.length}개 · 앞 3개 ${Array.from(vector.slice(0, 3), (x) => x.toFixed(4)).join(', ')}` +
+    ` · L2 ${Math.sqrt(sq).toFixed(4)} · 조각 ${windows}개`;
+}
+
 function renderSound({ top, targets: scored, windows }, ms) {
+  lastEmbedding = null;
   const now = performance.now();
   const { fire, showing, pending } = alertEngine.update(scored, now);
 
@@ -408,10 +441,14 @@ function updateInfo() {
   const track = stream.getAudioTracks()[0];
   const settings = track.getSettings();
   const ms = el.info.dataset.classifyMs;
+  const ems = el.info.dataset.embedMs;
   el.info.textContent =
     `샘플레이트 ${audioCtx.sampleRate}Hz · 마이크: ${track.label || '기본 마이크'}` +
     ` · 잡음 억제 ${settings.noiseSuppression ? '켜짐' : '꺼짐'}` +
-    (ms ? ` · 분류 ${ms}ms (창 ${WINDOW_SEC}초, 결과 ${el.info.dataset.windows}개)` : '');
+    ` · MediaPipe ${MEDIAPIPE_VERSION}` +
+    (ms ? ` · 분류 ${ms}ms (창 ${WINDOW_SEC}초, 결과 ${el.info.dataset.windows}개)` : '') +
+    (ems ? ` + 임베딩 ${ems}ms (결과 ${el.info.dataset.embedWindows}개)` +
+      ` = ${Number(ms) + Number(ems)}ms / 0.5초마다` : '');
   // 알림 기준 점수는 사용자에게는 필요 없는 내부 설정이라 개발 정보 칸에만 보여 준다 (11-19 의논 ③-2)
   el.thresholds.textContent =
     '알림 기준: ' + (targets.map((t) => `${t.name} ${Math.round(t.threshold * 100)}%`).join(' · ') || '없음');

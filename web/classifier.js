@@ -4,12 +4,21 @@
 
 import {
   AudioClassifier,
+  AudioEmbedder,
   FilesetResolver,
-} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.2.3/audio_bundle.mjs';
+} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@0.10.21/audio_bundle.mjs';
 
-const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.2.3/wasm';
+// MediaPipe 버전은 0.10.21 하나로 맞춘다 (12-01)
+// - 1.2.3에는 AudioEmbedder가 없음 (임베딩 모델도 못 읽음, 11-22 준형 확인)
+// - Python 평가 · 분류기 학습(준형)도 mediapipe 0.10.21 → 웹과 Python 점수 · 임베딩이 같은 버전
+export const MEDIAPIPE_VERSION = '0.10.21';
+const WASM_BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@${MEDIAPIPE_VERSION}/wasm`;
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite';
+// 공식 임베딩 모델은 이 파일 하나뿐 (web/lab/embedder.html · src/check_yamnet_web.py와 같은 파일)
+const EMBEDDER_URL =
+  'https://storage.googleapis.com/mediapipe-assets/yamnet_embedding_metadata.tflite?generation=1668295071595506';
+export const EMBEDDING_DIM = 1024;
 
 // 기본 기준 점수. 클래스별 값은 classes.yaml의 threshold(준형 평가 결과)가 있으면 그것을 쓴다.
 export const THRESHOLD = 0.3;
@@ -91,12 +100,33 @@ export function koName(label) {
   return KO[label] ?? label;
 }
 
-export async function loadClassifier() {
+// 분류 모델과 임베딩 모델을 같은 WASM으로 불러온다.
+// 임베딩 모델이 실패해도 분류(지금 알림)는 그대로 동작해야 하므로 embedder는 null로 두고 오류만 알려 준다.
+export async function loadModels() {
   const fileset = await FilesetResolver.forAudioTasks(WASM_BASE);
-  return AudioClassifier.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: MODEL_URL },
-    maxResults: -1, // 521개 라벨 점수를 모두 받는다
-  });
+  const [classifier, emb] = await Promise.all([
+    AudioClassifier.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: MODEL_URL },
+      maxResults: -1, // 521개 라벨 점수를 모두 받는다
+    }),
+    AudioEmbedder.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: EMBEDDER_URL },
+      l2Normalize: false, // 값을 그대로 (Python · 분류기 학습과 같은 설정, docs/head-format.md)
+      quantize: false,
+    }).then((embedder) => ({ embedder, error: null }), (error) => ({ embedder: null, error })),
+  ]);
+  return { classifier, embedder: emb.embedder, embedderError: emb.error };
+}
+
+// samples: 최근 0.975초 오디오 → 임베딩 1,024개 (분류와 같은 입력, 첫 조각만)
+// 반환: { vector: Float32Array | null, windows: 결과 조각 수 (16kHz 1개, 44.1k · 48kHz 2개) }
+export function embed(embedder, samples, sampleRate) {
+  const results = embedder.embed(samples, sampleRate);
+  const v = results[0]?.embeddings?.[0]?.floatEmbedding;
+  return {
+    vector: v && v.length === EMBEDDING_DIM ? Float32Array.from(v) : null,
+    windows: results.length,
+  };
 }
 
 // samples: 최근 0.975초 오디오, sampleRate: 그 샘플레이트, targets: loadTargets() 결과
