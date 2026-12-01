@@ -7,3 +7,8 @@
 2026-12-01,준형,Test,자체 CNN 비교 (⑦),한국 test 사이렌 0.992 · 경적 0.968 (분류기 0.992 · 0.946) · 해외 사이렌 AUC 0.876 (분류기 0.931) · 특징 16.5분 + 학습 9.9분,완료,data/cnn/all/report.md (Git 제외)
 2026-12-01,준형,Done,웹 적용 모델 유지,한국은 CNN이 조금 낫지만 시드 1개 · 낯선 녹음(해외)은 분류기가 강함 · 웹 작업량도 적음 → YAMNet + 분류기 유지 · CNN은 비교 근거와 대안,완료,devlog 12-01 오전
 2026-12-01,준형,Docs,개발 일지,devlog 12-01 오전 (자체 CNN 비교),완료,docs/devlog.md
+2026-12-01,하민,Docs,PR #17 리뷰,자체 CNN 비교(⑦) 결과 확인 · YAMNet + 분류기 유지 결정 확인 · Merge,완료,PR #17
+2026-12-01,하민,Docs,분류기 가중치 형식 (H2),web/models/head_v1.json · 가중치 · 기준 점수 · 변환표를 한 파일에 · 층 목록(W [out][in] · b · relu/softmax) · 정규화는 첫 층에 합침 · check 칸으로 웹 · Python 값 대조 · JS 계산 예시,완료,PR #18 · docs/head-format.md
+2026-12-01,하민,Fix,변환표 문서 예시 (H1),set korean_test → val (변환표는 검증셋으로 만들고 테스트셋으로 확인),완료,PR #18 · docs/calibration-format.md
+2026-12-01,하민,Done,임베딩 본 화면 적용 (H4),MediaPipe 0.10.21 하나로 통일(1.2.3은 AudioEmbedder 없음) · 분류와 같은 0.975초로 임베딩 1개(첫 조각) · 개발 정보 칸에 분류 ms + 임베딩 ms · 임베딩 앞 3개 · L2 표시 · 임베딩 모델 실패해도 분류는 동작,완료,web/classifier.js · web/main.js · web/index.html
+2026-12-01,하민,Test,MediaPipe 버전 비교,같은 모델 · 같은 48kHz 입력에서 1.2.3과 0.10.21 분류 점수 차이 0 · 44.1k · 48kHz는 두 버전 모두 결과 2개(두 번째는 빈 소리 채움 → 첫 조각만 사용) · PC 분류 약 15ms + 임베딩 약 20ms,완료,headless Chrome 가짜 마이크
