@@ -10,6 +10,8 @@ __pycache__/
 # 데이터와 학습된 모델 (용량이 큼)
 data/
 models/
+# 웹이 읽는 분류기 파일(web/models/head_v*.json)은 올림
+!web/models/
 *.pt
 *.pth
 
