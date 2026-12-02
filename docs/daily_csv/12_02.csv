@@ -12,3 +12,5 @@
 2026-12-02,준형,Fix,분류기 학습률 1e-3 → 3e-4,1e-3에서 시드 3 · 4가 epoch 1에서 멈추고 시드 4는 한국 사이렌 0.000 → 3e-4로 시드 5개 다시: 사이렌 0.992 ×5 · 경적 0.901 ~ 0.937(흔들림 절반) · 기본값으로 변경 (head_v1은 그대로),완료,src/train_head.py
 2026-12-02,준형,Chore,--seed · --tag 옵션,train_head · train_cnn에 시드 · 꼬리표 옵션 (채택 모델 폴더를 덮어쓰지 않음) + summary.json · seed_summary.py로 모아 보기,완료,src/train_head.py · src/train_cnn.py · src/seed_summary.py
 2026-12-02,준형,Test,PR #22 (H6) 검토,실제 head_v1.json으로 head.js를 node에서 실행 · checkDiff 4.7e-7 · 1번 약 1.8ms · renderSound()의 lastEmbedding = null 한 줄 남음(동작 영향 없음),완료,web/head.js · web/main.js
+2026-12-02,하민,Done,변환표 표시 (H3),export_web_classes.py가 configs/calibration.json을 검사해 classes.json에 넣음 · 웹은 방식별 표(YAMNet = yamnet521_max · 분류기 = head_v1.json 안)로 직선 보간 → 확실 · 보통 · 낮음 + 확률 표시 · 표가 없으면 점수만,완료,web/calibration.js · web/main.js · src/export_web_classes.py · web/classes.json
+2026-12-02,하민,Fix,알림 유지 중 확신도 0% (안건 ④),2초 유지 중에는 확정 때 점수로 표시 · renderSound()에 남아 있던 lastEmbedding = null 줄도 제거,완료,web/main.js
