@@ -1,5 +1,5 @@
 {
-  "_note": "자동 생성 파일. 직접 고치지 말고 configs/classes.yaml · configs/yamnet_map.yaml을 고친 뒤 src/export_web_classes.py를 실행하세요.",
+  "_note": "자동 생성 파일. 직접 고치지 말고 configs/classes.yaml · configs/yamnet_map.yaml · configs/calibration.json을 고친 뒤 ",
   "version": 1,
   "classes": [
     {
