@@ -6,6 +6,7 @@ import { createStereoProbe, judgeStereo } from './stereo.js';
 import { createAlertEngine } from './alert.js';
 import { createApproachTracker, TREND_TEXT } from './approach.js';
 import { HEAD_URL, loadClassInfo, loadHead, runHead, scoreWithHead } from './head.js';
+import { yamnetTables, headTables, calibrate } from './calibration.js';
 
 // ── 소리 크기 표시 설정 ──
 const MIN_DB = -80;          // 화면에 표시할 가장 작은 값
@@ -83,6 +84,7 @@ let targets = [];            // 알림 대상 클래스 (web/classes.json에서 
 let head = null;             // 작은 분류기 (web/models/head_v1.json, 못 불러오면 null → YAMNet 방식만)
 let classNames = {};         // id → 한국어 이름 (배경 표시용)
 let scoreMode = 'yamnet';    // 'yamnet' = YAMNet 라벨 묶음 max · 'head' = 임베딩 → 분류기 (개발 정보 칸에서 전환)
+let calTables = { yamnet: new Map(), head: new Map() }; // 점수 → 확률 변환표 (방식마다 따로, H3)
 let ring = null;            // 최근 1초 오디오 (원형 버퍼)
 let ringPos = 0;
 let ringFilled = 0;
@@ -249,6 +251,7 @@ async function prepareClassifier() {
     let models;
     [models, targets] = await Promise.all([loadModels(), loadTargets()]);
     ({ classifier, embedder } = models);
+    calTables.yamnet = yamnetTables(targets);
     if (models.embedderError) console.error('임베딩 모델 실패:', models.embedderError);
     const names = targets.map((t) => t.name).join(', ') || '없음';
     setModelStatus(`모델 준비 완료 (${((performance.now() - t0) / 1000).toFixed(1)}초) · 알림 대상: ${names}`);
@@ -270,6 +273,7 @@ async function prepareHeadModel() {
     const info = await loadClassInfo();
     classNames = info.names;
     head = await loadHead(HEAD_URL, info.ids);
+    calTables.head = headTables(head);
     const loadMs = performance.now() - t0;
     headOption.disabled = !embedder; // 분류기 입력이 임베딩이라 임베딩 모델이 없으면 못 씀
     el.headInfo.textContent =
@@ -360,27 +364,31 @@ function renderEmbedding(vector, windows, ms) {
     ` · L2 ${Math.sqrt(sq).toFixed(4)} · 조각 ${windows}개`;
 }
 
+// 화면에 보여 줄 '믿을 만한 정도': 변환표가 있으면 "확실 · 확률 97%", 없으면 "점수 59%" (H3)
+function scoreText(id, score) {
+  const c = calibrate(scoreMode === 'head' && head ? calTables.head : calTables.yamnet, id, score);
+  return c ? `${c.level} · 확률 ${Math.round(c.prob * 100)}%` : `점수 ${Math.round(score * 100)}%`;
+}
+
 function renderSound({ top, targets: scored }) {
-  lastEmbedding = null;
   const now = performance.now();
   const { fire, showing, pending } = alertEngine.update(scored, now);
 
   if (fire) notify(showing);
 
   if (showing) {
-    const score = scored.find((t) => t.id === showing.id)?.score ?? showing.score;
+    // 확정 때 점수를 유지 (2초 유지 중 지금 점수가 0으로 떨어져도 "0%"로 보이지 않게, 안건 ④)
     el.soundCard.className = `sound-card is-${showing.level}`;
     el.soundName.textContent = showing.name;
     el.soundDetail.textContent =
-      `${showing.level === 'urgent' ? '긴급' : '주의'} · 확신도 ${Math.round(score * 100)}%`;
+      `${showing.level === 'urgent' ? '긴급' : '주의'} · ${scoreText(showing.id, showing.score)}`;
   } else if (pending) {
     el.soundCard.className = 'sound-card';
     el.soundName.textContent = `${pending.name}?`;
-    el.soundDetail.textContent = `확인 중… (${Math.round(pending.score * 100)}%)`;
+    el.soundDetail.textContent = `확인 중… (${scoreText(pending.id, pending.score)})`;
   } else {
     el.soundCard.className = 'sound-card';
     el.soundName.textContent = top[0] ? top[0].name : '—';
-    el.soundDetail.textContent = '알림 대상 아님';
   }
 
   el.topList.replaceChildren(
@@ -514,9 +522,12 @@ function renderThresholds() {
     ? targets.filter((t) => t.id in head.threshold).map((t) => ({ name: t.name, threshold: head.threshold[t.id] }))
     : targets;
   const pct = (v) => `${+(v * 100).toFixed(1)}%`; // 0.991 → 99.1%
+  const tables = useHead ? calTables.head : calTables.yamnet;
+  const calNames = targets.filter((t) => tables.has(t.id)).map((t) => t.name);
   el.thresholds.textContent =
     `알림 기준 (${useHead ? head.name : 'YAMNet'}): ` +
-    (list.map((t) => `${t.name} ${pct(t.threshold)}`).join(' · ') || '없음');
+    (list.map((t) => `${t.name} ${pct(t.threshold)}`).join(' · ') || '없음') +
+    ` · 변환표: ${calNames.join(' · ') || '없음'}`;
 }
 
 async function start() {
