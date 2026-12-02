@@ -43,6 +43,7 @@ export async function loadTargets() {
       level: LEVEL_BY_PRIORITY[c.priority] ?? 'normal',
       threshold: c.threshold ?? THRESHOLD, // classes.yaml에 threshold가 있으면 그 값, 없으면 기본값
       labels: c.yamnet_labels,
+      calibration: c.calibration ?? null, // 점수 → 확률 변환표 (있으면, H3)
     }));
 }
 
