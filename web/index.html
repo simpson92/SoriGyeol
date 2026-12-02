@@ -61,6 +61,14 @@
       <p class="dev-hint">
         dBFS는 마이크 최대 크기를 0으로 둔 상대값이라 소음 측정기(dB SPL)와 숫자가 달라요.
       </p>
+      <p class="dev-hint">
+        <label for="scoreMode">점수 방식</label>
+        <select id="scoreMode">
+          <option value="yamnet">YAMNet 라벨 (classes.json 기준)</option>
+          <option value="head" disabled>분류기 (head_v1)</option>
+        </select>
+      </p>
+      <p id="headInfo" class="dev-hint">분류기: 불러오는 중이에요…</p>
       <p id="thresholds" class="dev-hint"></p>
       <p id="trendInfo" class="dev-hint"></p>
       <p id="embedInfo" class="dev-hint">임베딩: 모델을 불러오는 중이에요…</p>
