@@ -20,9 +20,11 @@
     python src/train_cnn.py                       # 특징 만들기(처음만) + 학습 + 평가
     python src/train_cnn.py --select-on korean    # 멈출 시점 · 기준을 한국 val로
     python src/train_cnn.py --epochs 2 --limit 20000   # 빨리 시험 (train 조각 20,000개만)
+    python src/train_cnn.py --seed 1                   # 시드만 바꿔 다시 학습 (결과 폴더 끝에 _seed1, 특징은 그대로 씀)
 
-결과 (data/cnn/<train-on>/, --select-on korean이면 <train-on>_sel-korean/)
+결과 (data/cnn/<train-on>/, --select-on korean이면 <train-on>_sel-korean/, --seed를 주면 끝에 _seed<N>, --tag를 주면 그 뒤에 _<tag>)
     report.md · cnn.pt(가중치 + 정규화 값) · calibration_cnn.json(score: cnn_v1) · history.csv · files.csv
+    summary.json (알림 전체 표 · AUC · 학습 정보 → seed_summary.py가 읽음)
 """
 import argparse
 import json
@@ -173,8 +175,9 @@ def run_model(model, X, mean, std, dev, batch=1024):
 
 
 def train(Xtr, ytr, Xva, yva, n_cls, args, dev):
-    torch.manual_seed(SEED)
-    gen = torch.Generator(device=dev).manual_seed(SEED)
+    seed = getattr(args, "seed_value", SEED)
+    torch.manual_seed(seed)
+    gen = torch.Generator(device=dev).manual_seed(seed)
     idx = torch.randperm(len(Xtr), device=dev)[:20000]
     sample = Xtr[idx].float()
     mean = sample.mean(dim=(0, 1)).view(1, 1, N_MELS)          # mel마다 평균 · 표준편차
@@ -258,15 +261,21 @@ def main():
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--target-recall", type=float, default=0.90)
     ap.add_argument("--max-fa", type=float, default=1.0)
+    ap.add_argument("--seed", type=int, default=None,
+                    help="시드 (안 주면 42 · 원래 폴더). 주면 결과 폴더 끝에 _seed<N>")
+    ap.add_argument("--tag", default="", help="결과 폴더 끝에 붙일 꼬리표 (예: lr3e-4) → 같은 시드 결과를 덮어쓰지 않음")
     args = ap.parse_args()
+    args.seed_value = SEED if args.seed is None else args.seed
 
     sel = args.select_on
-    out = CDIR / (args.train_on if sel == "all" else f"{args.train_on}_sel-{sel}")
+    out = CDIR / ((args.train_on if sel == "all" else f"{args.train_on}_sel-{sel}")
+                  + ("" if args.seed is None else f"_seed{args.seed}") + (f"_{args.tag}" if args.tag else ""))
     out.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    np.random.seed(SEED)
+    np.random.seed(args.seed_value)
     names, alert, web_th = th.load_classes()
-    print(f"클래스 {names} · 알림 대상 {alert} · 학습 데이터 {args.train_on} · 고르는 val {sel} · 장치 {dev}")
+    print(f"클래스 {names} · 알림 대상 {alert} · 학습 데이터 {args.train_on} · 고르는 val {sel} · "
+          f"시드 {args.seed_value} · 장치 {dev}")
 
     # 조각 목록 (extract_yamnet.py가 저장한 순서 그대로) + 특징
     win, feats = {}, {}
@@ -282,7 +291,7 @@ def main():
     m = (wtr["class"].isin(names) & wtr["keep"].astype(bool) & wtr["dataset"].isin(GROUPS[args.train_on])).to_numpy()
     tr_idx = np.flatnonzero(m)
     if args.limit:
-        tr_idx = np.sort(np.random.default_rng(SEED).permutation(tr_idx)[: args.limit])
+        tr_idx = np.sort(np.random.default_rng(args.seed_value).permutation(tr_idx)[: args.limit])
     Xtr = to_gpu(feats["train"][tr_idx] if len(tr_idx) < len(wtr) else feats["train"], dev)
     ytr = torch.from_numpy(np.array(wtr["class"].iloc[tr_idx].map(cls_id), dtype=np.int64)).to(dev)
 
@@ -423,6 +432,10 @@ def main():
          "## 5. 점수 → 확률 변환표 (score: cnn_v1, test 한국 keep 조각)", "",
          ev.md_table(pd.DataFrame(cal_rows), "{:.4f}"), ""]
     (out / "report.md").write_text("\n".join(R), encoding="utf-8")
+    (out / "summary.json").write_text(json.dumps({
+        "script": "train_cnn", "date": str(date.today()), "seed": args.seed_value, "train_on": args.train_on,
+        "select_on": sel, "tag": args.tag, "lr": args.lr, "table": table.to_dict("records"), "auc": auc_rows,
+        "info": info}, ensure_ascii=False, indent=1, default=float) + "\n", encoding="utf-8")
 
     show = table[["모델", "기준", "threshold", "목표 도달"] + [f"{c} 재현율 test·korean" for c in alert]
                  + ["시간당 오알림 test·korean"]]
