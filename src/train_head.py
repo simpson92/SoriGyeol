@@ -23,8 +23,11 @@
     python src/train_head.py                        # 학습 데이터 = 한국 + 해외 (기본)
     python src/train_head.py --train-on korean      # 비교 실험: 한국만 / overseas = 해외만
     python src/train_head.py --select-on korean     # 멈출 시점 · 기준을 한국 val로 고름 (한국 거리 기준 비교)
+    python src/train_head.py --seed 1               # 시드만 바꿔 다시 학습 (결과 폴더 끝에 _seed1) → seed_summary.py로 모아 봄
+    python src/train_head.py --seed 1 --lr 1e-3 --tag lr1e-3   # 설정을 바꿔 시드 비교 (폴더 all_seed1_lr1e-3)
+    python src/train_head.py --lr 1e-3              # 지금 웹의 head_v1(11-23)과 같은 설정 (그때 기본 학습률 1e-3)
 
-결과 (data/yamnet/head/<train-on>/, --select-on korean이면 <train-on>_sel-korean/)
+결과 (data/yamnet/head/<train-on>/, --select-on korean이면 <train-on>_sel-korean/, --seed를 주면 끝에 _seed<N>, --tag를 주면 그 뒤에 _<tag>)
     report.md                요약 보고서 (devlog · PR 설명에 옮겨 쓰기)
     head_logreg.json         웹용 가중치 (임시 형식 — 하민 님 H2 형식이 나오면 맞춤)
     head_mlp.json
@@ -32,6 +35,7 @@
     calibration_mlp.json
     history.csv              epoch별 손실
     files.csv                test 파일마다 모델별 확정 점수
+    summary.json             알림 전체 표 · AUC · 학습 정보 (seed_summary.py가 읽음)
 """
 import argparse
 import json
@@ -85,7 +89,7 @@ def make_model(hidden, n_in, n_out, dropout):
 
 
 def train_one(name, hidden, Xtr, ytr, Xva, yva, n_cls, args, dev):
-    torch.manual_seed(SEED)
+    torch.manual_seed(getattr(args, "seed_value", SEED))
     Xt = torch.from_numpy(Xtr).to(dev).float()
     mean, std = Xt.mean(0), Xt.std(0) + 1e-6
     Xt = (Xt - mean) / std
@@ -234,22 +238,29 @@ def main():
                     help="멈출 시점(val 손실) · threshold · 변환표 · 추천 모델을 고를 val 묶음")
     ap.add_argument("--hidden", type=int, default=256, help="mlp 은닉층 크기")
     ap.add_argument("--dropout", type=float, default=0.2)
-    ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--lr", type=float, default=3e-4,
+                    help="학습률 (12-02 시드 비교로 1e-3 → 3e-4: epoch 1에서 멈추는 시드가 없어짐). head_v1 재현은 --lr 1e-3")
     ap.add_argument("--weight-decay", type=float, default=1e-4)
     ap.add_argument("--batch", type=int, default=512)
     ap.add_argument("--epochs", type=int, default=40)
     ap.add_argument("--patience", type=int, default=5)
     ap.add_argument("--target-recall", type=float, default=0.90)
     ap.add_argument("--max-fa", type=float, default=1.0, help="오알림 목표: val 배경 시간당 오알림 (클래스마다)")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="시드 (안 주면 42 · 원래 폴더). 주면 결과 폴더 끝에 _seed<N> → 채택 모델 폴더를 덮어쓰지 않음")
+    ap.add_argument("--tag", default="", help="결과 폴더 끝에 붙일 꼬리표 (예: lr3e-4) → 같은 시드 결과를 덮어쓰지 않음")
     args = ap.parse_args()
+    args.seed_value = SEED if args.seed is None else args.seed
 
     sel = args.select_on
-    out = YDIR / "head" / (args.train_on if sel == "all" else f"{args.train_on}_sel-{sel}")
+    out = YDIR / "head" / ((args.train_on if sel == "all" else f"{args.train_on}_sel-{sel}")
+                           + ("" if args.seed is None else f"_seed{args.seed}") + (f"_{args.tag}" if args.tag else ""))
     out.mkdir(parents=True, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    np.random.seed(SEED)
+    np.random.seed(args.seed_value)
     names, alert, web_th = load_classes()
-    print(f"클래스 {names} · 알림 대상 {alert} · 학습 데이터 {args.train_on} · 고르는 val {sel} · 장치 {dev}")
+    print(f"클래스 {names} · 알림 대상 {alert} · 학습 데이터 {args.train_on} · 고르는 val {sel} · "
+          f"시드 {args.seed_value} · 학습률 {args.lr:g} · 장치 {dev}")
 
     # 데이터
     wtr, etr = load_emb("train", names)
@@ -439,6 +450,10 @@ def main():
           "- 웹 적용 후 같은 소리로 웹 · Python 확률이 같은지 대조 (check_yamnet_web.py처럼)",
           "- 비교 실험: `--train-on korean` / `overseas` (같은 한국 test로)", ""]
     (out / "report.md").write_text("\n".join(R), encoding="utf-8")
+    (out / "summary.json").write_text(json.dumps({
+        "script": "train_head", "date": str(date.today()), "seed": args.seed_value, "train_on": args.train_on,
+        "select_on": sel, "tag": args.tag, "lr": args.lr, "best": best, "table": table.to_dict("records"), "auc": auc_rows,
+        "info": infos}, ensure_ascii=False, indent=1, default=float) + "\n", encoding="utf-8")
 
     show = table[["모델", "기준", "threshold", "목표 도달"] + [f"{c} 재현율 test·korean" for c in alert] + ["시간당 오알림 test·korean"]]
     print("\n" + ev.md_table(show))
