@@ -3,3 +3,6 @@
 2026-12-02,준형,Test,head_v1.json 확인,웹 확인 6가지를 Python으로 똑같이 통과 · 웹처럼 float32로 다시 계산한 차이 4.7e-07 (기준 1e-4),완료,web/models/head_v1.json
 2026-12-02,준형,Fix,check 조각 고르기,확률이 가장 높은 조각은 1.0 / 0.0에 붙어 계산 오류를 못 잡음 → 클래스 확률 0.6 근처 조각으로 변경,완료,src/export_head.py
 2026-12-02,준형,Chore,.gitignore 예외,models/ 줄이 web/models/까지 무시 → !web/models/ 추가,완료,.gitignore
+2026-12-02,준형,Done,실제 녹음 평가 스크립트 (⑨),녹음 → 16kHz → 0.5초 조각 → YAMNet 점수 · 임베딩 → 세 모델(YAMNet 그대로 · 분류기 head_v1 · CNN) → 웹과 같은 알림 규칙 → 이벤트 단위 재현율 · 늦음 · 시간당 오알림,완료,src/eval_recordings.py
+2026-12-02,준형,Docs,녹음 가이드,목표량(배경 2시간 · 사이렌 20 · 경적 30) · 폰 설정 · 안전 · 다른 사람 목소리 주의 · 파일 이름 · Audacity 라벨(siren · horn · skip) · 채점 규칙,완료,docs/recording-guide.md
+2026-12-02,준형,Test,demo로 미리 돌려 보기,AI Hub test 한국 파일을 이어 붙인 3.0분(사이렌 5 · 경적 5) · YAMNet 그대로 4/5 · 5/5 · 분류기 5/5 · 5/5 · CNN 5/5 · 5/5 · 오알림 모두 0 → 스크립트 정상,완료,data/recordings/eval/ (Git 제외)
