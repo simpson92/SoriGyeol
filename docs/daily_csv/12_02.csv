@@ -6,3 +6,5 @@
 2026-12-02,준형,Done,실제 녹음 평가 스크립트 (⑨),녹음 → 16kHz → 0.5초 조각 → YAMNet 점수 · 임베딩 → 세 모델(YAMNet 그대로 · 분류기 head_v1 · CNN) → 웹과 같은 알림 규칙 → 이벤트 단위 재현율 · 늦음 · 시간당 오알림,완료,src/eval_recordings.py
 2026-12-02,준형,Docs,녹음 가이드,목표량(배경 2시간 · 사이렌 20 · 경적 30) · 폰 설정 · 안전 · 다른 사람 목소리 주의 · 파일 이름 · Audacity 라벨(siren · horn · skip) · 채점 규칙,완료,docs/recording-guide.md
 2026-12-02,준형,Test,demo로 미리 돌려 보기,AI Hub test 한국 파일을 이어 붙인 3.0분(사이렌 5 · 경적 5) · YAMNet 그대로 4/5 · 5/5 · 분류기 5/5 · 5/5 · CNN 5/5 · 5/5 · 오알림 모두 0 → 스크립트 정상,완료,data/recordings/eval/ (Git 제외)
+2026-12-02,하민,Done,분류기 웹 적용 (H6),head_v1.json 불러오기 · 확인 6가지 · checkDiff 4.7e-7 · 불러오기 33ms · 개발 정보 칸에서 YAMNet ↔ 분류기 전환 · ?score=head로 분류기 방식 시작 · PC 임베딩 9ms + 분류기 0.7ms,완료,web/head.js · web/main.js · web/index.html
+2026-12-02,하민,Fix,lastEmbedding 지워짐,renderSound() 첫 줄 lastEmbedding = null 제거 → classifyNow() 시작에서 비우도록 이동,완료,web/main.js
