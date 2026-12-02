@@ -5,6 +5,7 @@ import { loadModels, loadTargets, analyze, embed, MEDIAPIPE_VERSION } from './cl
 import { createStereoProbe, judgeStereo } from './stereo.js';
 import { createAlertEngine } from './alert.js';
 import { createApproachTracker, TREND_TEXT } from './approach.js';
+import { HEAD_URL, loadClassInfo, loadHead, runHead, scoreWithHead } from './head.js';
 
 // ── 소리 크기 표시 설정 ──
 const MIN_DB = -80;          // 화면에 표시할 가장 작은 값
@@ -54,6 +55,8 @@ const el = {
   stLag: document.getElementById('stLag'),
   thresholds: document.getElementById('thresholds'),
   embedInfo: document.getElementById('embedInfo'),
+  scoreMode: document.getElementById('scoreMode'),
+  headInfo: document.getElementById('headInfo'),
   flash: document.getElementById('flash'),
   flashText: document.getElementById('flashText'),
 };
@@ -77,6 +80,9 @@ let classifier = null;
 let embedder = null;         // YAMNet 임베딩 모델 (못 불러오면 null, 분류는 그대로 동작)
 let lastEmbedding = null;    // 최근 0.975초 임베딩 1,024개 (H6 작은 분류기의 입력)
 let targets = [];            // 알림 대상 클래스 (web/classes.json에서 읽음)
+let head = null;             // 작은 분류기 (web/models/head_v1.json, 못 불러오면 null → YAMNet 방식만)
+let classNames = {};         // id → 한국어 이름 (배경 표시용)
+let scoreMode = 'yamnet';    // 'yamnet' = YAMNet 라벨 묶음 max · 'head' = 임베딩 → 분류기 (개발 정보 칸에서 전환)
 let ring = null;            // 최근 1초 오디오 (원형 버퍼)
 let ringPos = 0;
 let ringFilled = 0;
@@ -249,10 +255,45 @@ async function prepareClassifier() {
     el.embedInfo.textContent = embedder
       ? `임베딩: 준비 완료 (MediaPipe ${MEDIAPIPE_VERSION}) · 감지를 시작하면 0.5초마다 1,024개를 꺼내요`
       : `임베딩: 모델을 불러오지 못했어요 (${models.embedderError?.message ?? '알 수 없음'}) · 분류는 그대로 동작`;
+      await prepareHeadModel();
   } catch (err) {
     console.error(err);
     setModelStatus('소리 분류 모델을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요. (소리 크기는 계속 볼 수 있어요)', true);
   }
+}
+
+// 작은 분류기 불러오기 (H6). 실패하면 YAMNet 방식만 쓰고, 알림은 그대로 동작
+async function prepareHeadModel() {
+  const headOption = el.scoreMode.querySelector('option[value="head"]');
+  try {
+    const t0 = performance.now();
+    const info = await loadClassInfo();
+    classNames = info.names;
+    head = await loadHead(HEAD_URL, info.ids);
+    const loadMs = performance.now() - t0;
+    headOption.disabled = !embedder; // 분류기 입력이 임베딩이라 임베딩 모델이 없으면 못 씀
+    el.headInfo.textContent =
+      `분류기: ${head.name} (${head.model} · ${[1024, ...head.layers.map((L) => L.out)].join('→')})` +
+      ` · 불러오기 ${loadMs.toFixed(0)}ms · checkDiff ${head.checkDiff.toExponential(1)} (1e-4 이하 통과)` +
+      (embedder ? '' : ' · 임베딩 모델이 없어 쓸 수 없어요');
+    // 폰 시험용: 주소 끝에 ?score=head를 붙이면 분류기 방식으로 시작
+    if (embedder && new URLSearchParams(location.search).get('score') === 'head') setScoreMode('head');
+  } catch (err) {
+    console.error('분류기 실패:', err);
+    head = null;
+    headOption.disabled = true;
+    el.headInfo.textContent = `분류기: 쓸 수 없어요 (${err.message}) · YAMNet 방식으로 동작`;
+  }
+}
+
+function setScoreMode(mode) {
+  scoreMode = mode === 'head' && head && embedder ? 'head' : 'yamnet';
+  el.scoreMode.value = scoreMode;
+  alertEngine.reset(); // 방식마다 기준 점수가 달라서 이전 3구간 기록과 섞이면 안 됨
+  delete el.info.dataset.classifyMs;
+  delete el.info.dataset.headMs;
+  renderThresholds();
+  updateInfo();
 }
 
 // AudioWorklet에서 2048 샘플씩 들어오는 소리를 최근 0.975초 버퍼에 쌓는다
@@ -277,18 +318,30 @@ function classifyNow() {
   windowed.set(ring.subarray(ringPos));
   windowed.set(ring.subarray(0, ringPos), ring.length - ringPos);
 
-  const t0 = performance.now();
-  const result = analyze(classifier, windowed, audioCtx.sampleRate, targets);
-  const ms = performance.now() - t0;
-
-  // 같은 0.975초로 임베딩 1개 (아직 분류기가 없으므로 꺼내기만 하고 개발 정보 칸에 표시, H6에서 사용)
+  // 같은 0.975초로 임베딩 1개 (분류기 방식의 입력, YAMNet 방식에서도 개발 정보 칸에 표시)
+  lastEmbedding = null; // 이번 구간 임베딩이 없으면 지난 구간 것을 쓰지 않게
   if (embedder) {
     const t1 = performance.now();
     const { vector, windows } = embed(embedder, windowed, audioCtx.sampleRate);
     renderEmbedding(vector, windows, performance.now() - t1);
   }
 
-  renderSound(result, ms);
+  let result;
+  if (scoreMode === 'head' && head && lastEmbedding) {
+    // 분류기 방식: 임베딩 → 분류기 → 클래스 확률 (YAMNet 521개 분류는 돌리지 않음)
+    const t2 = performance.now();
+    const probs = runHead(head, lastEmbedding);
+    el.info.dataset.headMs = (performance.now() - t2).toFixed(1);
+    result = scoreWithHead(head, probs, targets, classNames);
+  } else {
+    // YAMNet 방식 (분류기 방식인데 이번 구간 임베딩이 없을 때도 이쪽으로)
+    const t0 = performance.now();
+    result = analyze(classifier, windowed, audioCtx.sampleRate, targets);
+    el.info.dataset.classifyMs = (performance.now() - t0).toFixed(0);
+    el.info.dataset.windows = String(result.windows);
+  }
+
+  renderSound(result);
 }
 
 // 개발 정보 칸: 임베딩 개수 · 앞 3개 값 · L2 크기 (같은 소리로 Python과 대조할 때 씀, 11-22 대조 표와 같은 항목)
@@ -307,7 +360,7 @@ function renderEmbedding(vector, windows, ms) {
     ` · L2 ${Math.sqrt(sq).toFixed(4)} · 조각 ${windows}개`;
 }
 
-function renderSound({ top, targets: scored, windows }, ms) {
+function renderSound({ top, targets: scored }) {
   lastEmbedding = null;
   const now = performance.now();
   const { fire, showing, pending } = alertEngine.update(scored, now);
@@ -348,8 +401,6 @@ function renderSound({ top, targets: scored, windows }, ms) {
 
   renderTrend(approach.judge(showing?.id ?? null));
 
-  el.info.dataset.classifyMs = ms.toFixed(0);
-  el.info.dataset.windows = String(windows);
   updateInfo();
 }
 
@@ -440,18 +491,32 @@ function updateInfo() {
   if (!audioCtx || !stream) return;
   const track = stream.getAudioTracks()[0];
   const settings = track.getSettings();
-  const ms = el.info.dataset.classifyMs;
-  const ems = el.info.dataset.embedMs;
+  const { classifyMs: ms, embedMs: ems, headMs: hms } = el.info.dataset;
+  // 0.5초마다 걸리는 시간: YAMNet 방식 = 분류 + 임베딩, 분류기 방식 = 임베딩 + 분류기
+  const parts = [];
+  if (ms) parts.push(`분류 ${ms}ms (창 ${WINDOW_SEC}초, 결과 ${el.info.dataset.windows}개)`);
+  if (ems) parts.push(`임베딩 ${ems}ms (결과 ${el.info.dataset.embedWindows}개)`);
+  if (hms) parts.push(`분류기 ${hms}ms`);
+  const total = [ms, ems, hms].reduce((sum, v) => sum + (v ? Number(v) : 0), 0);
   el.info.textContent =
     `샘플레이트 ${audioCtx.sampleRate}Hz · 마이크: ${track.label || '기본 마이크'}` +
     ` · 잡음 억제 ${settings.noiseSuppression ? '켜짐' : '꺼짐'}` +
     ` · MediaPipe ${MEDIAPIPE_VERSION}` +
-    (ms ? ` · 분류 ${ms}ms (창 ${WINDOW_SEC}초, 결과 ${el.info.dataset.windows}개)` : '') +
-    (ems ? ` + 임베딩 ${ems}ms (결과 ${el.info.dataset.embedWindows}개)` +
-      ` = ${Number(ms) + Number(ems)}ms / 0.5초마다` : '');
-  // 알림 기준 점수는 사용자에게는 필요 없는 내부 설정이라 개발 정보 칸에만 보여 준다 (11-19 의논 ③-2)
+    (parts.length ? ` · ${parts.join(' + ')} = ${total.toFixed(0)}ms / 0.5초마다` : '');
+  renderThresholds();
+}
+
+// 알림 기준 점수는 사용자에게는 필요 없는 내부 설정이라 개발 정보 칸에만 보여 준다 (11-19 의논 ③-2)
+// 분류기 방식이면 head_v1.json의 threshold, YAMNet 방식이면 classes.json의 threshold
+function renderThresholds() {
+  const useHead = scoreMode === 'head' && head;
+  const list = useHead
+    ? targets.filter((t) => t.id in head.threshold).map((t) => ({ name: t.name, threshold: head.threshold[t.id] }))
+    : targets;
+  const pct = (v) => `${+(v * 100).toFixed(1)}%`; // 0.991 → 99.1%
   el.thresholds.textContent =
-    '알림 기준: ' + (targets.map((t) => `${t.name} ${Math.round(t.threshold * 100)}%`).join(' · ') || '없음');
+    `알림 기준 (${useHead ? head.name : 'YAMNet'}): ` +
+    (list.map((t) => `${t.name} ${pct(t.threshold)}`).join(' · ') || '없음');
 }
 
 async function start() {
@@ -570,6 +635,7 @@ function stop() {
 
 el.start.addEventListener('click', start);
 el.stop.addEventListener('click', stop);
+el.scoreMode.addEventListener('change', () => setScoreMode(el.scoreMode.value));
 
 // 페이지를 열자마자 모델을 미리 불러 둔다 (처음 한 번 약 25MB)
 prepareClassifier();
