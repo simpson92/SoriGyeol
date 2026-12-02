@@ -954,3 +954,55 @@ python src/export_head.py            # 기본: mlp · threshold siren=0.98 horn=
 - [ ] [하민] H6 분류기 웹 적용: `loadHead('models/head_v1.json')` → 개발 정보 칸에 `checkDiff` · 분류기 ms 표시, YAMNet 방식 ↔ 분류기 방식 전환 (+ `lastEmbedding`이 `renderSound()`에서 null로 지워지는 것 정리)
 - [ ] H6 뒤: 같은 소리로 웹 · Python 확률 대조 → 폰 실측 2차 (불러오는 시간 길면 `--model logreg`로 다시 내보내기)
 - [ ] 실제 거리 녹음(⑨) 준비
+
+
+---
+
+## 2026-12-02 오전 · ⑨ 준비 — 실제 거리 녹음 평가 스크립트 · 녹음 가이드
+
+### 한 일
+- AI Hub test는 학습 데이터와 같은 녹음 사업이라 실제 거리보다 좋게 나왔을 수 있음 → 폰으로 직접 녹음한 거리 소리로 세 모델을 다시 확인하는 준비
+- `docs/recording-guide.md`: 목표량 · 폰 설정 · 녹음하는 법 · 안전 · 다른 사람 목소리 주의 · 파일 이름 · Audacity 라벨 다는 법 · 채점 규칙
+- `src/eval_recordings.py`: 녹음 → 16kHz → 0.5초 간격 조각 → YAMNet 점수 · 임베딩 → 세 모델 → 웹과 같은 알림 규칙 → 이벤트 단위 채점
+- 실제 녹음은 아직 없음 → AI Hub test 파일을 이어 붙인 가짜 녹음(demo)으로 끝까지 돌려 봄
+
+### 실행한 명령어
+```bash
+git switch -c data/recording-eval
+source .venv/bin/activate    && python src/eval_recordings.py demo      # 가짜 녹음 1개 + 라벨
+python src/eval_recordings.py prep                                     # 16kHz · 조각 목록 · 라벨 확인
+source .venv-mp/bin/activate && python src/eval_recordings.py extract   # YAMNet 점수 · 임베딩 (2초)
+source .venv/bin/activate    && python src/eval_recordings.py eval      # 세 모델 채점
+```
+
+### 만든 것
+| 항목 | 내용 |
+|---|---|
+| 폴더 (git 제외) | `data/recordings/raw/`(폰 원본) · `labels/`(Audacity 라벨 `시작 TAB 끝 TAB 이름`) · `work/`(16kHz · 점수 · 임베딩) · `eval/`(report.md · events.csv · alerts.csv) |
+| 단계 | `prep`(.venv) → `extract`(.venv-mp, `extract_yamnet.py`와 같은 0.975초 · MediaPipe 0.10.21) → `eval`(.venv) — 가상환경이 달라서 나눔 |
+| 읽기 | wav는 soundfile, m4a 등은 ffmpeg로 풀고 `resample_16k.py`와 같은 soxr_hq로 16kHz 모노 |
+| 세 모델 | YAMNet 그대로(`classes.yaml` 0.45 / 0.15) · 분류기(`web/models/head_v1.json` 그대로 = 웹 H6과 같은 파일) · 자체 CNN(`data/cnn/all/cnn.pt`, 0.986 / 0.997) |
+| 라벨 이름 | `siren` · `horn` · `skip`(긴가민가한 소리 · 내 목소리 · 또렷한 대화 → 채점에서 빠짐) |
+| 파일 이름 | `MMDD_장소_폰위치_번호.m4a` → 결과 표에 장소 · 폰위치 칸 |
+
+### 채점 규칙 (녹음은 파일 하나에 여러 소리가 섞여 있어서 파일 단위가 아니라 이벤트 단위)
+- 알림: 0.5초마다 최근 0.975초 · 3번 중 2번 기준 이상이면 확정 · 같은 클래스 5초 재알림 금지 (`eval_yamnet.py`와 같음), 확정 시각 = 조각 끝
+- 잡음 = 같은 클래스 확정이 `[라벨 시작, 라벨 끝 + 2초]` 안에 · 늦음 = 첫 확정 − 라벨 시작
+- 오알림 = 같은 클래스 이벤트에도 skip에도 안 걸린 확정 · 시간당 = 오알림 ÷ (전체 − skip) 시간
+- 보고서에 놓친 이벤트의 **구간 최고 점수**(기준에 얼마나 못 미쳤나)와 오알림 때의 **YAMNet 상위 라벨**(무슨 소리를 착각했나)
+
+### 결과 — demo (AI Hub test 한국: 배경 10 · 사이렌 5 · 경적 5개를 이어 붙인 3.0분, 조각 355개)
+| 모델 | 기준 | 사이렌 | 경적 | 평균 늦음 | 오알림 |
+|---|---|---|---|---|---|
+| YAMNet 그대로 (지금 웹) | 0.45 / 0.15 | 0.800 (4/5) | 1.000 (5/5) | 1.2초 | 0 |
+| YAMNet + 분류기 (head_v1) | 0.98 / 0.991 | 1.000 (5/5) | 1.000 (5/5) | 1.1초 | 0 |
+| 자체 CNN | 0.986 / 0.997 | 1.000 (5/5) | 1.000 (5/5) | 1.5초 | 0 |
+
+- 스크립트 확인용: test 결과와 같은 방향(분류기 · CNN이 YAMNet 그대로보다 잘 잡음) → 끝까지 제대로 돎. 이벤트 5개씩이라 성능 비교로는 쓰지 않음
+- 소리가 시작되고 알림까지 평균 1 ~ 1.5초 (3번 중 2번 규칙이라 기준을 넘는 조각이 2개 쌓여야 확정)
+- 실제 녹음을 넣기 전에 `raw/` · `labels/`의 `demo_*` 파일은 지우기
+
+### 다음 할 일
+- [ ] 실제 녹음 (집 근처 · 1차 목표: 배경 2시간 이상 · 사이렌 20 · 경적 30) → 집 PC에서 Audacity로 라벨 → 학원 PC에서 채점
+- [ ] B: 분류기 · CNN을 시드 여러 개로 다시 학습해 한국 경적 차이(+2.2%p)가 진짜인지 확인
+- [ ] [하민] H6 분류기 웹 적용
