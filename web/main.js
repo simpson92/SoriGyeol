@@ -431,7 +431,7 @@ function resetSound() {
   hideFlash();
   el.soundCard.className = 'sound-card';
   el.soundName.textContent = '—';
-  el.soundDetail.textContent = '감지를 시작하면 약 1초마다 소리 종류를 판단해요.';
+  el.soundDetail.textContent = '감지를 시작하면 0.5초마다 소리 종류를 판단해요.';
   const li = document.createElement('li');
   li.className = 'top-empty';
   li.textContent = '아직 결과가 없어요';
