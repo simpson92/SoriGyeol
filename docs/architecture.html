@@ -147,13 +147,13 @@
     <div class="ar">→</div>
     <div class="box dark" style="flex:1.05">
       <div class="n">모델 추론</div>
-      <div class="d">MediaPipe 0.10.21 YAMNet (WASM)<br>→ 임베딩 1024<br>→ 작은 분류기 (<code>head.js</code>)<br>= 소리 종류 + 확률<br>(확실 · 보통 · 낮음)</div>
+      <div class="d">MediaPipe 0.10.21 YAMNet (WASM)<br>→ 임베딩 1024<br>→ 작은 분류기 (<code>head.js</code>)<br>= 소리 종류 + 확률<br>(확실 · 보통 · 낮음)<br>기본은 아직 YAMNet 점수<br>(분류기: <code>?score=head</code>)</div>
     </div>
     <div class="ar">→</div>
     <div class="box ux">
       <div class="uxh"><span class="num o">5</span>UX/디자인 원칙이 출력 전체를 규정</div>
       <div class="row">
-        <div class="box"><div class="n"><span class="num o">4</span>진동 (우선)</div><div class="d">긴급 길게 3회<br>일반 짧게 2회<br>Android</div></div>
+        <div class="box"><div class="n"><span class="num o">4</span>진동 (우선)</div><div class="d">긴급 길게 3회<br>주의 짧게 2회<br>Android<br>지금은 둘 다 긴급</div></div>
         <div class="box"><div class="n">화면</div><div class="d">전체 깜빡임<br>(초당 2회)<br>소리 이름 크게<br>켜짐 유지</div></div>
       </div>
     </div>
@@ -162,7 +162,7 @@
     <div class="stage">
       <div class="k">STAGE 1 · 지금</div>
       <div class="t">폰 웹 앱 (PWA)</div>
-      <div class="d">폰 브라우저에서 모델 직접 실행 · 진동 · GitHub Actions → Pages 자동 배포. PC에서는 같은 앱을 Chrome으로 시험 (마이크 대신 소리 파일)</div>
+      <div class="d">폰 브라우저에서 모델 직접 실행 · 진동 · GitHub Actions → Pages 자동 배포. PC에서는 같은 앱을 Chrome으로 시험 (마이크가 없으면 Chrome 가짜 마이크에 소리 파일 연결)</div>
     </div>
     <div class="stage opt">
       <div class="k">STAGE 2 · 선택</div>
@@ -175,7 +175,7 @@
 <div class="base">
   <div>
     <div class="t">백엔드 서버 없음 — 모든 인식은 기기 안 (On-device)</div>
-    <div class="d">로그인·클라우드 저장·원격 업데이트는 범위 밖. 대신 개인정보 보호를 장점으로 제시. 모델·설정 파일은 배포된 사이트에서 같이 받음</div>
+    <div class="d">로그인·클라우드 저장·원격 업데이트는 범위 밖. 대신 개인정보 보호를 장점으로 제시. 설정·분류기 파일은 배포된 사이트에서, YAMNet 모델·WASM은 Google·jsDelivr CDN에서 받음 (소리는 보내지 않음)</div>
   </div>
   <div>
     <div class="t">모든 단계를 받치는 기반 영역</div>
@@ -230,7 +230,7 @@
     <div class="lead">"걸으면서 화면을 보지 않아도 알 수 있게" — 안전 중심 설계 원칙.</div>
     <ul>
       <li>이동 중 진동 우선, 정지 시 화면 상세 확인</li>
-      <li>진동 패턴은 처음엔 긴급·일반 2종으로 단순하게</li>
+      <li>진동 패턴은 처음엔 긴급·주의 2종으로 단순하게</li>
       <li>깜빡임은 초당 2회 이하(광과민 안전), 색 대비·색각 이상 고려</li>
     </ul>
     <div class="tools"><b>산출물</b> 화면 시안 · 진동 패턴 표 · 알림 우선순위 규칙</div>
