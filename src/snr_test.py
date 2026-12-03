@@ -10,14 +10,17 @@
       20dB = 소음이 원래 소리의 1/100 세기 (약간) · 10dB = 1/10 · 5dB ≈ 1/3 · 0dB = 같은 세기 (아주 시끄러움)
     - 합친 뒤 1을 넘으면 전체를 줄임 (비율은 그대로)
     - '원본' = 섞지 않은 파일 → 기존 test 결과와 같아야 함 (스크립트 확인용)
-    - 배경 파일에는 섞지 않음 → 오알림은 기존 결과(시간당 0.35 등) 그대로, 이 실험은 재현율만 봄
+    - 기본(--set target)은 사이렌 · 경적 파일에만 섞어 재현율을 봄
+    - --set background: 배경 파일(5.77시간)에 다른 배경 파일을 섞어 시끄러울 때의 시간당 오알림을 봄 (자기 자신은 안 고름)
 
 단계 (가상환경이 달라서 2번)
     1) python src/snr_test.py extract     # .venv-mp  섞기 → YAMNet 점수 · 임베딩 (SNR마다)
     2) python src/snr_test.py eval        # .venv     세 모델 → 웹과 같은 알림 규칙 → 파일 단위 재현율 · 그래프
+    오알림: 위 두 줄에 --set background (결과 파일 이름 앞에 bg_)
 
 결과 (data/snr/, git 제외): plan.csv(파일마다 고른 소음) · <level>_scores.npy · <level>_emb.npy · windows.csv
     report.md · recall.csv · snr_recall.png
+    --set background면 같은 이름 앞에 bg_ (bg_report.md · bg_fa.csv · bg_snr_fa.png)
 """
 import argparse
 import json
@@ -44,22 +47,30 @@ SEED = 42
 
 
 # ---------------------------------------------------------------- 공통 (.venv-mp · .venv 둘 다에서 씀: numpy · pandas · soundfile만)
-def load_targets():
-    """한국 test 사이렌 · 경적 조각 (test_windows.csv 순서 그대로 · 파일마다 정렬)"""
+def P(kind, name):
+    """결과 파일 경로: --set background면 이름 앞에 bg_ (labels.json은 같이 씀)"""
+    return OUT / (name if kind == "target" or name == "labels.json" else f"bg_{name}")
+
+
+def load_targets(kind="target"):
+    """한국 test 조각 (파일마다 정렬): target = 사이렌 · 경적, background = 배경"""
     w = pd.read_csv(YDIR / "test_windows.csv", low_memory=False)
-    w = w[w["dataset"].isin(KOREAN) & w["class"].isin(TARGETS)]
+    cls = list(TARGETS) if kind == "target" else ["background"]
+    w = w[w["dataset"].isin(KOREAN) & w["class"].isin(cls)]
     return w.sort_values(["path16k", "start"], kind="stable").reset_index(drop=True)
 
 
 def make_plan(w):
-    """대상 파일마다 소음 파일 · 시작 위치를 고정 시드로 고름 → plan.csv"""
+    """대상 파일마다 소음 파일 · 시작 위치를 고정 시드로 고름 → plan.csv (배경 파일이면 자기 자신은 안 고름)"""
     t = pd.read_csv(YDIR / "test_windows.csv", usecols=["path16k", "class", "dataset"], low_memory=False)
     noise = sorted(t.loc[t["dataset"].isin(KOREAN) & (t["class"] == "background"), "path16k"].unique())
     rng = np.random.default_rng(SEED)
     rows = []
     for path in w["path16k"].unique():
-        for _ in range(20):                                 # 거의 무음인 배경은 건너뜀
+        for _ in range(20):                                 # 자기 자신 · 거의 무음인 배경은 건너뜀
             n = noise[int(rng.integers(len(noise)))]
+            if n == path:
+                continue
             y, _ = sf.read(ROOT / n, dtype="float32", always_2d=True)
             if float(np.mean(y.mean(axis=1) ** 2)) > 1e-8:
                 break
@@ -110,16 +121,17 @@ def cmd_extract(args):
     import extract_yamnet as ex
     from tqdm import tqdm
     OUT.mkdir(parents=True, exist_ok=True)
-    w = load_targets()
+    kind = args.set
+    w = load_targets(kind)
     if args.limit_files:
         w = w[w["path16k"].isin(w["path16k"].drop_duplicates().head(args.limit_files))].reset_index(drop=True)
-    plan_p = OUT / "plan.csv"
     plan = make_plan(w)
-    plan.to_csv(plan_p, index=False, encoding="utf-8")
-    w.to_csv(OUT / "windows.csv", index=False, encoding="utf-8")
+    plan.to_csv(P(kind, "plan.csv"), index=False, encoding="utf-8")
+    w.to_csv(P(kind, "windows.csv"), index=False, encoding="utf-8")
     pl = plan.set_index("path16k")
     groups = [(p, g["start"].to_numpy()) for p, g in w.groupby("path16k", sort=False)]
-    print(f"대상: 한국 test 사이렌 · 경적 파일 {len(groups):,}개 · 조각 {len(w):,}개 · 소음 = 한국 test 배경 · "
+    what = "사이렌 · 경적" if kind == "target" else "배경"
+    print(f"대상: 한국 test {what} 파일 {len(groups):,}개 · 조각 {len(w):,}개 · 소음 = 한국 test 배경 · "
           f"작업 프로세스 {args.workers}개")
     offsets = np.cumsum([0] + [len(s) for _, s in groups])
     for level in args.levels:
@@ -134,12 +146,12 @@ def cmd_extract(args):
                 scores[offsets[k]:offsets[k + 1]] = s
                 embs[offsets[k]:offsets[k + 1]] = e
                 names = names or nm
-        np.save(OUT / f"{level}_scores.npy", scores)
-        np.save(OUT / f"{level}_emb.npy", embs)
+        np.save(P(kind, f"{level}_scores.npy"), scores)
+        np.save(P(kind, f"{level}_emb.npy"), embs)
         (OUT / "labels.json").write_text(json.dumps([names[i] for i in range(len(names))], ensure_ascii=False),
                                          encoding="utf-8")
         print(f"  SNR {level}: 저장 ({time.time() - t0:.0f}초)")
-    print(f"→ 다음: .venv에서 python src/snr_test.py eval")
+    print("→ 다음: .venv에서 python src/snr_test.py eval" + (" --set background" if kind != "target" else ""))
 
 
 # ---------------------------------------------------------------- 2) eval (.venv)
@@ -168,8 +180,9 @@ def file_peaks(w, sc):
 
 def cmd_eval(args):
     import yaml
-    w = pd.read_csv(OUT / "windows.csv", low_memory=False)
-    plan = pd.read_csv(OUT / "plan.csv").set_index("path16k")
+    kind = args.set
+    w = pd.read_csv(P(kind, "windows.csv"), low_memory=False)
+    plan = pd.read_csv(P(kind, "plan.csv")).set_index("path16k")
     labels = json.loads((OUT / "labels.json").read_text(encoding="utf-8"))
     mapping = yaml.safe_load((ROOT / "configs/yamnet_map.yaml").read_text(encoding="utf-8"))["mapping"]
     classes = yaml.safe_load((ROOT / "configs/classes.yaml").read_text(encoding="utf-8"))["classes"]
@@ -193,11 +206,11 @@ def cmd_eval(args):
     groups = [(p, g["start"].to_numpy()) for p, g in w.groupby("path16k", sort=False)]
     rows = []
     for level in args.levels:
-        if not (OUT / f"{level}_emb.npy").exists():
+        if not P(kind, f"{level}_emb.npy").exists():
             print(f"  SNR {level}: 점수 없음 → 건너뜀 (.venv-mp에서 extract)")
             continue
-        sc = np.load(OUT / f"{level}_scores.npy").astype(np.float32)
-        em = np.load(OUT / f"{level}_emb.npy").astype(np.float64)
+        sc = np.load(P(kind, f"{level}_scores.npy")).astype(np.float32)
+        em = np.load(P(kind, f"{level}_emb.npy")).astype(np.float64)
         prob = {}
         prob["yamnet"] = ({c: sc[:, [labels.index(l) for l in mapping[c]]].max(axis=1) for c in TARGETS}, th_y)
         x = em
@@ -215,6 +228,15 @@ def cmd_eval(args):
             p = tc.run_model(model, X, ck["mean"].float().to(dev), ck["std"].float().to(dev), dev)
             prob["cnn"] = ({c: p[:, ck["classes"].index(c)] for c in TARGETS}, cnn_th)
             print(f"  SNR {level}: CNN 특징 · 계산 {time.time() - t0:.0f}초")
+        if kind == "background":
+            hours = sum((len(g) - 1) * 0.5 + 1.0 for _, g in w.groupby("path16k", sort=False)) / 3600
+            for m, (s, th) in prob.items():
+                n = {c: sum(alert_count(two_of_three(s[c][g.index.to_numpy()]), th[c])
+                            for _, g in w.groupby("path16k", sort=False)) for c in TARGETS}
+                rows.append({"SNR": level, "model": m, "사이렌 오알림": n["siren"], "경적 오알림": n["horn"],
+                             "합계": n["siren"] + n["horn"], "시간": round(hours, 2),
+                             "시간당 오알림": (n["siren"] + n["horn"]) / hours})
+            continue
         for m, (s, th) in prob.items():
             for c in TARGETS:
                 pk = file_peaks(w, s[c])
@@ -229,6 +251,8 @@ def cmd_eval(args):
                                      "재현율": float(h.mean()), "잡음": int(h.sum()), "파일": len(idx)})
     if not rows:
         raise SystemExit("결과가 없음 → 먼저 extract")
+    if kind == "background":
+        return report_background(pd.DataFrame(rows), args.levels, cnn_th)
     df = pd.DataFrame(rows)
     df.to_csv(OUT / "recall.csv", index=False, encoding="utf-8-sig")
 
@@ -266,6 +290,74 @@ def cmd_eval(args):
     print(f"\n저장: {OUT.relative_to(ROOT)}/ (report.md · recall.csv · snr_recall.png)")
 
 
+def alert_count(c2, th, cooldown=10):
+    """eval_yamnet.count_alerts와 같음: 5초(10번) 안 재알림 금지를 지키며 확정 횟수"""
+    n, last = 0, -cooldown
+    for t in np.flatnonzero(c2 >= th):
+        if t - last >= cooldown:
+            n, last = n + 1, t
+    return n
+
+
+def report_background(df, levels, cnn_th):
+    names = {"yamnet": "YAMNet 그대로", "head": "분류기 head_v1", "cnn": "자체 CNN"}
+    order = [l for l in levels if l in set(df["SNR"])]
+    lab = {l: ("원본" if l == "orig" else f"{l}dB") for l in order}
+    df["모델"] = df["model"].map(names)
+    df["SNR 표시"] = df["SNR"].map(lab)
+    df.to_csv(P("background", "fa.csv"), index=False, encoding="utf-8-sig")
+    piv = df.pivot_table(index="모델", columns="SNR", values="시간당 오알림")[order]
+    piv.columns = [lab[l] for l in order]
+    cnt = df.pivot_table(index="모델", columns="SNR", values="합계")[order]
+    hours = float(df["시간"].iat[0])
+
+    def md(t, fmt):
+        lines = ["| 모델 | " + " | ".join(t.columns) + " |", "|" + "---|" * (len(t.columns) + 1)]
+        for m, r in t.iterrows():
+            lines.append(f"| {m} | " + " | ".join(fmt(v) for v in r) + " |")
+        return "\n".join(lines)
+
+    cnt.columns = piv.columns
+    # 그래프
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib import font_manager as fm
+    have = {f.name for f in fm.fontManager.ttflist}
+    for fam in ("Noto Sans CJK KR", "NanumGothic", "Malgun Gothic"):
+        if fam in have:
+            plt.rcParams["font.family"] = fam
+            break
+    colors = {"YAMNet 그대로": "#9aa0a6", "분류기 head_v1": "#00908f", "자체 CNN": "#9a4fb5"}
+    fig, ax = plt.subplots(figsize=(5.2, 3.4), dpi=150)
+    xs = list(range(len(order)))
+    for m in [n for n in names.values() if n in piv.index]:
+        ax.plot(xs, piv.loc[m].to_numpy(), marker="o", lw=2, ms=6, color=colors[m], label=m)
+    ax.set_xticks(xs)
+    ax.set_xticklabels(list(piv.columns))
+    ax.set_title("한국 배경 시간당 오알림 (사이렌 + 경적)")
+    ax.set_xlabel("← 조용함   더한 소음 (SNR)   시끄러움 →")
+    ax.set_ylabel("시간당 오알림")
+    ax.grid(axis="y", color="#e5e7eb")
+    for s_ in ("top", "right"):
+        ax.spines[s_].set_visible(False)
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(P("background", "snr_fa.png"), bbox_inches="tight")
+    plt.close(fig)
+    R = ["# 소음 섞기 실험 — 오알림 (배경에 다른 배경을 섞음)", "",
+         f"- 대상: 한국 test 배경 {hours:.2f}시간 · 파일마다 다른 한국 배경 1개를 고정 시드로 섞음 (자기 자신 제외)",
+         f"- 시간당 오알림 = 사이렌 + 경적 확정 수 ÷ {hours:.2f}시간 · 1번 = 시간당 {1 / hours:.2f}회",
+         "- 기준: YAMNet = classes.yaml · 분류기 = head_v1.json · CNN = " + " / ".join(f"{v:g}" for v in cnn_th.values()),
+         "- '원본'은 기존 test 결과와 같아야 함 (분류기 0.35 · CNN 0.17 · YAMNet 0.35)", "",
+         "## 시간당 오알림", "", md(piv, lambda v: f"{v:.2f}"), "",
+         "## 확정 횟수", "", md(cnt, lambda v: f"{int(v)}"), "", "![SNR별 오알림](bg_snr_fa.png)", ""]
+    P("background", "report.md").write_text("\n".join(R), encoding="utf-8")
+    print("\n[시간당 오알림]\n" + md(piv, lambda v: f"{v:.2f}"))
+    print("\n[확정 횟수]\n" + md(cnt, lambda v: f"{int(v)}"))
+    print(f"\n저장: {OUT.relative_to(ROOT)}/ (bg_report.md · bg_fa.csv · bg_snr_fa.png)")
+
+
 def _plot(df, order, names):
     import matplotlib
     matplotlib.use("Agg")
@@ -301,10 +393,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("extract", help="섞기 → YAMNet 점수 · 임베딩 (.venv-mp)")
+    e.add_argument("--set", choices=["target", "background"], default="target",
+                   help="target = 사이렌 · 경적에 섞어 재현율 · background = 배경에 섞어 오알림")
     e.add_argument("--levels", nargs="+", default=DEFAULT_LEVELS, help="orig · SNR dB (예: orig 20 10 5 0)")
     e.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     e.add_argument("--limit-files", type=int, default=0, help="앞에서 N개 파일만 (빠른 시험)")
-    v = sub.add_parser("eval", help="세 모델 재현율 (.venv)")
+    v = sub.add_parser("eval", help="세 모델 재현율 · 오알림 (.venv)")
+    v.add_argument("--set", choices=["target", "background"], default="target")
     v.add_argument("--levels", nargs="+", default=DEFAULT_LEVELS)
     v.add_argument("--head", default="web/models/head_v1.json")
     v.add_argument("--cnn", default="data/cnn/all/cnn.pt")
