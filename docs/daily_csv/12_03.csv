@@ -1,2 +1,11 @@
 ﻿날짜,작성자,구분,항목,세부내용,상태,관련
 2026-12-03,준형,Docs,README 정리,소개 · 사이트 링크 · 기능 표 · 동작 흐름(Mermaid) · 결과 3가지(분류기 0.753 → 0.946 · 해외만 0.674 · 시드 5개 CNN 비교) · 한계 · 폴더 구조 · 실행 순서 · 문서 링크 추가 (데이터 출처 부분은 그대로),완료,README.md
+2026-12-03,준형,Docs,아키텍처 문서 v0.3,v0.2 뒤 바뀐 것 반영 · 웹 모델 확정(임베딩 + 작은 분류기 · 한국 경적 0.753 → 0.946) · head_v1.json · MediaPipe 0.10.21 · CNN 시드 5개 비교 → 실제 거리 녹음으로 결정 · 방향 보류(모노),완료,docs/architecture.html · docs/architecture.pdf
+2026-12-03,하민,Fix,README 웹 설명 바로잡기,진동은 사이렌 · 경적 모두 긴급 패턴(길게 3번) · 분류기는 ?score=head로 시험 중 · Wake Lock 한계 · 폴더 표 web/ 파일 추가 · 화면 판단 주기 문구 0.5초,완료,README.md · web/index.html · web/main.js
+2026-12-03,하민,Fix,아키텍처 v0.3 웹 칸 바로잡기,기본은 아직 YAMNet 점수 · 진동은 지금 둘 다 긴급 · PC 시험은 Chrome 가짜 마이크 · YAMNet 모델 · WASM은 CDN에서 받음(소리는 안 보냄),완료,docs/architecture.html · docs/architecture.pdf
+2026-12-03,하민,Test,PR 검토 · Merge,#25 README · #26 아키텍처 v0.3 · #27 · #30 소음 섞기 1 · 2편 · #31 README SNR 검토 후 Merge,완료,PR #25 · #26 · #27 · #30 · #31
+2026-12-03,준형,Test,소음 섞기 실험 1편 (재현율),한국 test 사이렌 · 경적에 한국 배경 소리를 SNR 20 → 0dB로 섞음 · 0dB 재현율 사이렌 YAMNet 0.843 · 분류기 0.928 · CNN 0.863 / 경적 YAMNet 0.382 · 분류기 0.764 · CNN 0.832,완료,src/snr_test.py · data/snr/ (Git 제외)
+2026-12-03,준형,Test,소음 섞기 실험 2편 (오알림),배경 5.77시간에 다른 배경을 섞음 · 확정 횟수 원본 → 0dB: YAMNet 2 → 4 · 분류기 2 → 1 · CNN 1 → 0 → 소음은 주로 재현율에 영향 · 오알림은 거의 안 늚,완료,src/snr_test.py (--set background)
+2026-12-03,준형,Docs,README 결과 4 (SNR),결과에 "시끄러운 길에서도" 표 · 오알림 · 해석 추가 · 실행 순서에 snr_test,완료,README.md
+2026-12-03,준형,Docs,경보음 검토,데이터 부족 그대로(ESC 40 · AI Hub 없음 · FSD50K 라벨만) · alarm이 꺼져 있어 'Alarm' 74% 문제는 알림에 영향 없음 → 보류 유지 · 거리 녹음 때 한국 경보음도 같이,완료,configs/classes.yaml
+2026-12-03,준형,Chore,녹음 준비,학원 PC ffmpeg 8.0.1 설치(m4a 읽기) · data/recordings의 demo 파일 삭제,완료,data/recordings/ (Git 제외)
