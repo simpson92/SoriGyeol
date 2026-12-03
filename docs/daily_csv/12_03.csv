@@ -9,3 +9,4 @@
 2026-12-03,준형,Docs,README 결과 4 (SNR),결과에 "시끄러운 길에서도" 표 · 오알림 · 해석 추가 · 실행 순서에 snr_test,완료,README.md
 2026-12-03,준형,Docs,경보음 검토,데이터 부족 그대로(ESC 40 · AI Hub 없음 · FSD50K 라벨만) · alarm이 꺼져 있어 'Alarm' 74% 문제는 알림에 영향 없음 → 보류 유지 · 거리 녹음 때 한국 경보음도 같이,완료,configs/classes.yaml
 2026-12-03,준형,Chore,녹음 준비,학원 PC ffmpeg 8.0.1 설치(m4a 읽기) · data/recordings의 demo 파일 삭제,완료,data/recordings/ (Git 제외)
+2026-12-03,하민,Chore,브랜치 정리,Merge된 원격 브랜치 6개(data/snr-fa · data/snr-test · docs/architecture-v03 · docs/architecture-web · docs/readme · docs/readme-web-fix)와 로컬 브랜치 4개(web/head · web/calibration · web/embedder · docs/architecture-web) 삭제,완료,GitHub 브랜치
