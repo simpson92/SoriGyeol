@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>소리결 시스템 아키텍처 v0.2</title>
+<title>소리결 시스템 아키텍처 v0.3</title>
 <style>
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; }
@@ -121,12 +121,12 @@
     <div class="ar">→</div>
     <div class="box tint-blue" style="flex:1.45">
       <div class="n"><span class="num">2</span>AI 모델링</div>
-      <div class="d">기준: YAMNet 라벨 그대로 (<code>yamnet_map.yaml</code>)<br><b>1차: 임베딩 + 작은 분류기</b><span class="tag new">11/20 확정</span><br>비교: 로그-멜 + 경량 CNN<span class="tag cmp">비교 실험</span><br>재현율 · 오알림 · 점수→확률 변환표</div>
+      <div class="d">기준: YAMNet 라벨 그대로 (<code>yamnet_map.yaml</code>)<br><b>채택: 임베딩 + 작은 분류기</b><span class="tag new">웹 적용</span><br>(1024→256→3 · 한국 경적 0.753→0.946)<br>비교: 로그-멜 + 경량 CNN<span class="tag cmp">시드 5개 비교</span><br>재현율 · 오알림 · 점수→확률 변환표</div>
     </div>
     <div class="ar">→</div>
     <div class="box dark" style="flex:1.2">
       <div class="n">웹으로 넘기는 파일</div>
-      <div class="d"><code>classes.json</code> 클래스·기준 점수<br>분류기 가중치 JSON<br><code>calibration</code> 점수→확률 표<br>CNN이 이기면 ONNX 추가</div>
+      <div class="d"><code>classes.json</code> 클래스·기준 점수·YAMNet 변환표<br><code>models/head_v1.json</code> 분류기 가중치·기준·변환표·<code>check</code><br>CNN은 실제 거리 녹음 결과 보고 결정</div>
     </div>
   </div>
   <div class="bridge"><span>Python 평가와 웹이 같은 YAMNet 파일 · 같은 설정 파일(configs/)을 사용 ↓</span></div>
@@ -137,17 +137,17 @@
   <div class="flow">
     <div class="box" style="flex:0.95">
       <div class="n">마이크 입력</div>
-      <div class="d">getUserMedia<br>잡음 억제·에코 제거·<br>자동 음량 끔 · 스테레오 요청</div>
+      <div class="d">getUserMedia<br>잡음 억제·에코 제거·<br>자동 음량 끔 · 스테레오 요청<br>(폰 실측: 1채널 모노)</div>
     </div>
     <div class="ar">→</div>
     <div class="box tint-green" style="flex:1.3">
       <div class="n"><span class="num">3</span>오디오 신호처리</div>
-      <div class="d">최근 1초 창을 0.5초마다 분류<br>최근 3구간 중 2구간 감지 → 확정<br>같은 소리 5초 재알림 간격<br>가까워짐/멀어짐 (크기 변화)<span class="tag wip">진행 중</span><br>방향 실험: 좌우 크기 차·시간차</div>
+      <div class="d">최근 0.975초 창을 0.5초마다 분류<br>최근 3구간 중 2구간 감지 → 확정<br>같은 소리 5초 재알림 간격<br>가까워짐/멀어짐 (크기 변화)<br>방향 실험<span class="tag wip">보류 · 모노</span></div>
     </div>
     <div class="ar">→</div>
     <div class="box dark" style="flex:1.05">
       <div class="n">모델 추론</div>
-      <div class="d">MediaPipe YAMNet (WASM)<br>→ 임베딩 1024<br>→ 작은 분류기<br>= 소리 종류 + 확률<br>(확실 · 보통 · 낮음)</div>
+      <div class="d">MediaPipe 0.10.21 YAMNet (WASM)<br>→ 임베딩 1024<br>→ 작은 분류기 (<code>head.js</code>)<br>= 소리 종류 + 확률<br>(확실 · 보통 · 낮음)</div>
     </div>
     <div class="ar">→</div>
     <div class="box ux">
@@ -199,19 +199,19 @@
     <div class="h"><span class="t"><span class="num">2</span>AI 모델링</span><span class="w big">가장 큼</span></div>
     <div class="lead">기준 → 작은 분류기 → 자체 CNN을 같은 한국 테스트셋에서 숫자로 비교한다.</div>
     <ul>
-      <li>Baseline 대비 개선을 증명 — 해외만/한국만/혼합 비교</li>
-      <li>위험 소리 재현율 · 시간당 오알림 · 소음(SNR)별 성능이 핵심 지표</li>
-      <li>평가로 클래스별 기준 점수와 점수→확률 변환표를 만들어 웹에 전달</li>
+      <li>Baseline 대비 개선을 증명 — 해외만 배우면 한국 경적 0.674, 한국 포함 0.95</li>
+      <li>위험 소리 재현율 · 시간당 오알림이 핵심 지표, 시드 5개로 차이가 꾸준한지 확인</li>
+      <li>기준 점수·변환표는 검증셋으로, 결과는 테스트셋으로 · 다음은 실제 거리 녹음 평가</li>
     </ul>
-    <div class="tools"><b>도구</b> MediaPipe · scikit-learn · PyTorch · SpecAugment · ONNX(CNN 비교 시)</div>
+    <div class="tools"><b>도구</b> MediaPipe · PyTorch · scikit-learn · SpecAugment</div>
   </div>
   <div class="card">
     <div class="h"><span class="t"><span class="num">3</span>오디오 신호처리</span><span class="w">비중 중간</span></div>
     <div class="lead">끊김 없이 들어오는 소리를 실시간으로 잘라 모델에 넣고, 결과를 안정화한다.</div>
     <ul>
-      <li>1초 창을 0.5초마다 분류, 3구간 중 2구간 감지 시에만 알림해 오알림 감소</li>
+      <li>0.975초 창을 0.5초마다 분류, 3구간 중 2구간 감지 시에만 알림해 오알림 감소</li>
       <li>가까워짐/멀어짐: 소리 크기 기울기 (+1.5dB/초 2회 / −3dB/초 3회)</li>
-      <li>방향: 두 채널 크기 차·도착 시간차로 좌/우 실험, 한계는 표로 정리</li>
+      <li>방향: 폰 마이크가 1채널(모노)이라 보류 — 한계로 정리</li>
     </ul>
     <div class="tools"><b>도구</b> Web Audio API (AudioWorklet) · NumPy/SciPy (분석)</div>
   </div>
@@ -239,7 +239,7 @@
     <div class="h"><span class="t"><span class="num g">6</span>배포·협업</span><span class="w">비중 작음</span></div>
     <div class="lead">코드를 버전 관리하고, 누구나 실행·접속할 수 있게 한다.</div>
     <ul>
-      <li>짧은 브랜치 + PR, docs는 main에 바로 (<code>git-workflow.md</code>)</li>
+      <li>모든 변경 브랜치 → PR → 상대가 리뷰·Merge (<code>git-workflow.md</code>)</li>
       <li>원본 데이터는 올리지 않고 받는 방법만 기록, uv 가상환경</li>
       <li>main에 합쳐지면 GitHub Actions가 Pages로 자동 배포</li>
     </ul>
@@ -268,17 +268,17 @@
 </div>
 
 <div class="changes">
-  <b class="t">v0.1 → v0.2 바뀐 점 (11/20)</b>
+  <b class="t">v0.2 → v0.3 바뀐 점 (12/03)</b>
   <ul>
-    <li>PC 데모 단계(Python + 웹소켓) 제외 → 웹 앱을 PC Chrome에서 바로 시험</li>
-    <li>1차 클래스 5종 → 사이렌·경적·배경 3종</li>
-    <li>웹 모델: ONNX CNN → YAMNet 임베딩 + 작은 분류기 (CNN은 비교 실험)</li>
-    <li>웹으로 넘기는 파일: classes.json · 가중치 JSON · 확률 변환표</li>
-    <li>판정 규칙 숫자 반영 (3구간 중 2구간, 5초 간격), 가까워짐/멀어짐 추가</li>
-    <li>FastAPI · onnxruntime-web 제거, GitHub Actions 배포 추가</li>
+    <li>웹 모델 확정·적용: YAMNet 임베딩 + 작은 분류기 (한국 경적 0.753→0.946, 오알림 그대로)</li>
+    <li>웹 파일: <code>head_v1.json</code> 하나 (가중치·기준·변환표·check) · classes.json에 YAMNet 변환표</li>
+    <li>MediaPipe 웹·Python 모두 0.10.21 (임베딩 추출 때문)</li>
+    <li>CNN 비교 완료 (시드 5개): 한국 녹음은 CNN, 낯선 녹음은 분류기 → 실제 거리 녹음으로 결정, ONNX 보류</li>
+    <li>방향 실험 보류 (폰 마이크 1채널) · 실제 거리 녹음 평가 준비 (<code>eval_recordings.py</code>)</li>
+    <li>협업: 모든 변경 PR · 상대 Merge (v0.1→v0.2: 클래스 3종 · 웹 모델 방향 · Actions 배포)</li>
   </ul>
 </div>
 
-<div class="foot"><span>소리결(SoriGyeol) · 아키텍처 개요 v0.2</span><span>2026.11.20 (v0.1: 2026.11.13)</span></div>
+<div class="foot"><span>소리결(SoriGyeol) · 아키텍처 개요 v0.3</span><span>2026.12.03 (v0.2: 2026.11.20 · v0.1: 2026.11.13)</span></div>
 </body>
 </html>
