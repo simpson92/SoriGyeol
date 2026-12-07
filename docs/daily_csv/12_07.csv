@@ -1,0 +1,4 @@
+﻿날짜,작성자,구분,항목,세부내용,상태,관련
+2026-12-07,준형,Done,녹음 평가에 앙상블 추가,eval_recordings.py에 4번째 모델 앙상블(분류기 + CNN 확률 평균 · 기준 0.84 / 0.76 · --ens-threshold) · demo로 확인: 네 모델 모두 사이렌 4 ~ 5 / 5 · 경적 5 / 5 · 오알림 0 · demo 파일 삭제,완료,src/eval_recordings.py
+2026-12-07,준형,Docs,12-04 기록 PR,devlog 앙상블 실험 항목 · 데일리 CSV 12-04 (#35),완료,docs/devlog.md · docs/daily_csv/12_04.csv
+2026-12-07,하민,Test,PR 검토 · Merge,#36 녹음 평가 앙상블 추가 검토 후 Merge,완료,PR #36
