@@ -1,4 +1,4 @@
-"""실제 거리 녹음(⑨)으로 세 모델을 웹과 같은 알림 규칙으로 평가한다.
+"""실제 거리 녹음(⑨)으로 네 모델을 웹과 같은 알림 규칙으로 평가한다.
 
 AI Hub test는 학습 데이터와 같은 녹음 사업이라 실제 거리보다 좋게 나왔을 수 있다 → 폰으로 직접 녹음한 소리로 다시 확인.
 녹음 방법 · 파일 이름 · 라벨 다는 법: docs/recording-guide.md
@@ -12,13 +12,15 @@ AI Hub test는 학습 데이터와 같은 녹음 사업이라 실제 거리보�
 단계 (가상환경이 달라서 3번에 나눠 실행)
     1) python src/eval_recordings.py prep       # .venv     원본 → 16kHz 모노 · 0.5초 간격 조각 목록 · 라벨 확인
     2) python src/eval_recordings.py extract    # .venv-mp  YAMNet 점수 521개 · 임베딩 1,024개 (extract_yamnet.py와 같은 방식)
-    3) python src/eval_recordings.py eval       # .venv     세 모델 → 같은 알림 규칙 → 이벤트 재현율 · 오알림
+    3) python src/eval_recordings.py eval       # .venv     네 모델 → 같은 알림 규칙 → 이벤트 재현율 · 오알림
     (미리 돌려 보기) python src/eval_recordings.py demo   # .venv  AI Hub test 파일을 이어 붙여 가짜 "녹음" 1개 만들기
 
-세 모델 (웹 · Python과 같은 0.975초 입력, 0.5초마다)
+네 모델 (웹 · Python과 같은 0.975초 입력, 0.5초마다)
     yamnet  YAMNet 그대로 (묶음 라벨 max) · 기준 = configs/classes.yaml (지금 웹 0.45 / 0.15)
     head    YAMNet + 작은 분류기 · web/models/head_v1.json (기준 · 계산 모두 파일 그대로 = 웹 H6과 같음)
     cnn     자체 CNN · data/cnn/all/cnn.pt (없으면 빠짐) · 기준 --cnn-threshold (12-01 비교 0.986 / 0.997)
+    ens     앙상블 = 조각마다 (head 확률 + cnn 확률) ÷ 2 (CNN이 있을 때만) · 기준 --ens-threshold
+            (12-04 ensemble_test.py 시드 42에서 val로 고른 0.84 / 0.76)
 
 채점 (녹음은 파일 하나에 여러 소리가 섞여 있어서 '파일 단위'가 아니라 '이벤트 단위')
     - 알림 규칙: 최근 3번 중 2번 기준 이상이면 확정 · 같은 클래스 5초 재알림 금지 (eval_yamnet.py와 같음)
@@ -49,6 +51,7 @@ SR, WIN, HOP_S = 16000, 1.0, 0.5   # make_windows.py와 같은 1초 조각 · 0.
 MATCH_AFTER = 2.0                  # 라벨 끝 뒤로 2초까지 확정되면 잡은 것으로
 COOLDOWN = 10                      # 5초 = 10번 (eval_yamnet.COOLDOWN과 같음)
 DEFAULT_CNN_TH = ["siren=0.986", "horn=0.997"]
+DEFAULT_ENS_TH = ["siren=0.84", "horn=0.76"]    # ensemble_test.py 시드 42 (head_v1 + CNN all) · val 오알림 목표
 
 
 # ---------------------------------------------------------------- 공통
@@ -252,8 +255,11 @@ def cmd_eval(args):
     cnn_path = ROOT / args.cnn
     if cnn_path.exists() and not args.no_cnn:
         models["cnn"] = (cnn_scores(w, cnn_path), parse_th(args.cnn_threshold), "자체 CNN")
+        hs, cs = models["head"][0], models["cnn"][0]
+        models["ens"] = ({c: (hs[c] + cs[c]) / 2 for c in alert}, parse_th(args.ens_threshold),
+                         "앙상블 (분류기 + CNN 평균)")
     else:
-        print(f"  CNN 빠짐: {args.cnn} 없음" if not args.no_cnn else "  CNN 빠짐: --no-cnn")
+        print(f"  CNN · 앙상블 빠짐: {args.cnn} 없음" if not args.no_cnn else "  CNN · 앙상블 빠짐: --no-cnn")
 
     labels = json.loads((WORK / "labels.json").read_text(encoding="utf-8"))
     ev_rows, al_rows, file_rows = [], [], []
@@ -370,11 +376,12 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("prep", help="원본 → 16kHz · 조각 목록 (.venv)")
     sub.add_parser("extract", help="YAMNet 점수 · 임베딩 (.venv-mp)")
-    e = sub.add_parser("eval", help="세 모델 평가 (.venv)")
+    e = sub.add_parser("eval", help="네 모델 평가 (.venv)")
     e.add_argument("--head", default="web/models/head_v1.json")
     e.add_argument("--cnn", default="data/cnn/all/cnn.pt")
     e.add_argument("--cnn-threshold", nargs="+", default=DEFAULT_CNN_TH, metavar="CLASS=VALUE")
-    e.add_argument("--no-cnn", action="store_true")
+    e.add_argument("--ens-threshold", nargs="+", default=DEFAULT_ENS_TH, metavar="CLASS=VALUE")
+    e.add_argument("--no-cnn", action="store_true", help="CNN과 앙상블을 빼고 평가")
     d = sub.add_parser("demo", help="AI Hub test로 가짜 녹음 만들기 (.venv)")
     d.add_argument("--n", type=int, default=5, help="사이렌 · 경적 개수 (배경은 2배)")
     d.add_argument("--seed", type=int, default=42)
