@@ -44,8 +44,8 @@ from sklearn.metrics import roc_auc_score
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import eval_yamnet as ev       # 알림 규칙 · 표 출력
-import train_cnn as tc         # SmallCNN · run_model · to_gpu · pick (세밀한 기준 후보)
-import train_head as th        # 파일 단위 평가 · 작은 분류기 계산
+import train_cnn as tc         # SmallCNN · run_model · to_gpu
+import train_head as th        # 파일 단위 평가 · 기준 고르기(pick, common.GRID) · 작은 분류기 계산
 
 ROOT, YDIR = ev.ROOT, ev.YDIR
 OUT = ROOT / "data" / "ensemble"
@@ -94,7 +94,7 @@ def evaluate(data, alert, web_th, args, with_yamnet):
         if s == "yamnet":
             t = dict(web_th)
         else:
-            t = {c: tc.pick(files["val"], series["val"], c, f"{s}_{c}", 0.9, args.max_fa, GROUPS["all"])[1][0]
+            t = {c: th.pick(files["val"], series["val"], c, f"{s}_{c}", 0.9, args.max_fa, GROUPS["all"])[1][0]
                  for c in alert}
         ths[s] = t
         kk = {f"{s}_{c}": t[c] for c in alert}

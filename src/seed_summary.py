@@ -26,23 +26,15 @@ import math
 import re
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
+
+from common import md_table
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "seeds"
 METRICS = [("한국 사이렌", "siren 재현율 test·korean"), ("한국 경적", "horn 재현율 test·korean"),
            ("한국 오알림", "시간당 오알림 test·korean"), ("해외 사이렌", "siren 재현율 test·overseas"),
            ("val 오알림", None)]
-
-
-def md_table(df, floatfmt="{:.3f}"):
-    lines = ["| " + " | ".join(map(str, df.columns)) + " |", "|" + "---|" * len(df.columns)]
-    for _, r in df.iterrows():
-        cells = [floatfmt.format(v) if isinstance(v, (float, np.floating)) and not pd.isna(v) else
-                 ("-" if pd.isna(v) else str(v)) for v in r]
-        lines.append("| " + " | ".join(cells) + " |")
-    return "\n".join(lines)
 
 
 def rows_of(path, model, label):

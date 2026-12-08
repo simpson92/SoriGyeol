@@ -36,6 +36,7 @@ import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from common import count_alerts, forward, parse_th, two_of_three  # noqa: E402 (numpy · pandas만 → .venv-mp에서도 됨)
 YDIR = ROOT / "data" / "yamnet"
 OUT = ROOT / "data" / "snr"
 SR = 16000
@@ -163,13 +164,6 @@ def _cnn_job(job):
     return np.stack([tc.logmel(c) for c in ex.clips_of(y, starts)]).astype(np.float16)
 
 
-def two_of_three(x):
-    if len(x) == 1:
-        return x.copy()
-    p = np.concatenate([[-np.inf, -np.inf], x])
-    return np.sort(np.stack([p[:-2], p[1:-1], p[2:]], axis=1), axis=1)[:, 1]
-
-
 def file_peaks(w, sc):
     """파일마다 '최근 3번 중 2번째로 큰 값'의 최댓값 = 확정 점수 (train_head.file_series와 같음)"""
     out = {}
@@ -188,7 +182,7 @@ def cmd_eval(args):
     classes = yaml.safe_load((ROOT / "configs/classes.yaml").read_text(encoding="utf-8"))["classes"]
     th_y = {c["id"]: c.get("threshold", 0.3) for c in classes if c["id"] in TARGETS}
     head = json.loads((ROOT / args.head).read_text(encoding="utf-8"))
-    cnn_th = {t.split("=")[0]: float(t.split("=")[1]) for t in args.cnn_threshold}
+    cnn_th = parse_th(args.cnn_threshold)
     cnn_path = ROOT / args.cnn
     use_cnn = cnn_path.exists() and not args.no_cnn
 
@@ -213,11 +207,7 @@ def cmd_eval(args):
         em = np.load(P(kind, f"{level}_emb.npy")).astype(np.float64)
         prob = {}
         prob["yamnet"] = ({c: sc[:, [labels.index(l) for l in mapping[c]]].max(axis=1) for c in TARGETS}, th_y)
-        x = em
-        for L in head["layers"]:
-            x = x @ np.asarray(L["W"]).T + np.asarray(L["b"])
-            x = np.maximum(x, 0) if L["activation"] == "relu" else np.exp(x - x.max(axis=1, keepdims=True))
-        x = x / x.sum(axis=1, keepdims=True)
+        x = forward(head["layers"], em)                     # common.forward = export_head · 웹과 같은 계산
         prob["head"] = ({c: x[:, head["classes"].index(c)] for c in TARGETS}, head["threshold"])
         if use_cnn:
             t0 = time.time()
@@ -231,7 +221,7 @@ def cmd_eval(args):
         if kind == "background":
             hours = sum((len(g) - 1) * 0.5 + 1.0 for _, g in w.groupby("path16k", sort=False)) / 3600
             for m, (s, th) in prob.items():
-                n = {c: sum(alert_count(two_of_three(s[c][g.index.to_numpy()]), th[c])
+                n = {c: sum(count_alerts(two_of_three(s[c][g.index.to_numpy()]), th[c])
                             for _, g in w.groupby("path16k", sort=False)) for c in TARGETS}
                 rows.append({"SNR": level, "model": m, "사이렌 오알림": n["siren"], "경적 오알림": n["horn"],
                              "합계": n["siren"] + n["horn"], "시간": round(hours, 2),
@@ -288,15 +278,6 @@ def cmd_eval(args):
     (OUT / "report.md").write_text("\n".join(R), encoding="utf-8")
     print("\n" + md(main))
     print(f"\n저장: {OUT.relative_to(ROOT)}/ (report.md · recall.csv · snr_recall.png)")
-
-
-def alert_count(c2, th, cooldown=10):
-    """eval_yamnet.count_alerts와 같음: 5초(10번) 안 재알림 금지를 지키며 확정 횟수"""
-    n, last = 0, -cooldown
-    for t in np.flatnonzero(c2 >= th):
-        if t - last >= cooldown:
-            n, last = n + 1, t
-    return n
 
 
 def report_background(df, levels, cnn_th):
