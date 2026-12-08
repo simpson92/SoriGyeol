@@ -15,6 +15,9 @@
   --controls-h: 84px; /* 아래 고정 버튼 영역 높이 */
 }
 
+/* 칸 크기 고정 원칙: 글이 가장 길 때(폭 360px 폰 기준)의 크기로 칸을 미리 잡아 두고,
+   글이 짧아도 칸은 줄어들지 않고, 그보다 길면 칸 밖은 잘린다. */
+
 * { box-sizing: border-box; }
 
 body {
@@ -80,8 +83,11 @@ body {
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  padding: 8px 12px;
-  font-size: 0.85rem;
+  padding: 7px 12px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  height: calc(2 * 1.4em + 14px + 2px);  /* 2줄 고정 (가장 긴 오류 문구 기준) */
+  overflow: hidden;
   color: var(--muted);
   background: rgba(255, 255, 255, 0.7);
   border: 1px solid var(--line);
@@ -93,7 +99,7 @@ body {
   flex: none;
   width: 8px;
   height: 8px;
-  margin-top: 0.42em;
+  margin-top: 0.38em;
   border-radius: 50%;
   background: var(--faint);
 }
@@ -119,7 +125,7 @@ body {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 16px 18px;
+  padding: 14px 18px;
 }
 .card-title {
   margin: 0;
@@ -134,8 +140,7 @@ body {
 .sound-card {
   display: flex;
   flex-direction: column;
-  min-height: clamp(280px, 42vh, 360px);
-  border-width: 2px;
+  border-width: 2px;          /* 안쪽 칸이 모두 고정 높이라 카드 높이도 늘 같다 */
   border-color: transparent;
   transition: background 150ms, border-color 150ms;
 }
@@ -143,9 +148,12 @@ body {
 .sound-card.is-normal { background: linear-gradient(180deg, #eaf1ff 0%, #f5f8ff 100%); border-color: var(--normal); }
 
 .sound-name {
-  margin: auto 0 0;          /* 이름 · 방향 · 설명 묶음을 카드 가운데쯤에 */
-  padding-top: 8px;
-  font-size: 2.9rem;
+  display: flex;
+  align-items: flex-end;     /* 짧은 이름은 칸 아래쪽에 붙여 방향 표시와 가깝게 */
+  height: calc(2 * 1.1em);   /* 2줄 고정 (영어 라벨처럼 긴 이름 기준) */
+  margin: 12px 0 0;
+  overflow: hidden;
+  font-size: 2.4rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.1;
@@ -154,72 +162,83 @@ body {
 .sound-card.is-urgent .sound-name { color: var(--danger); }
 .sound-card.is-normal .sound-name { color: #1b4796; }
 
-.sound-detail { text-wrap: pretty; margin: 4px 0 0; font-size: 0.95rem; font-weight: 600; color: var(--muted); }
+.sound-detail {
+  height: calc(2 * 1.45em);  /* 2줄 고정 */
+  margin: 4px 0 0;
+  overflow: hidden;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-wrap: pretty;
+}
 .sound-card.is-urgent .sound-detail { color: var(--danger); }
 .sound-card.is-normal .sound-detail { color: #1b4796; }
 
 /* 가까워지는 중 / 멀어지는 중 (색만으로 구분하지 않도록 화살표와 글자를 같이 쓴다)
    표시가 없어도 한 줄 자리를 잡아 두어 카드 높이가 늘었다 줄었다 하지 않게 한다 */
-.sound-trend { margin: 6px 0 0; font-size: 1.2rem; font-weight: 800; line-height: 1.5; min-height: 1.5em; }
+.sound-trend { height: 1.5em; margin: 4px 0 0; font-size: 1.2rem; font-weight: 800; line-height: 1.5; white-space: nowrap; }
 .sound-trend.is-approach { color: #b91c1c; }
 .sound-trend.is-approach::before { content: "▲ "; }
 .sound-trend.is-recede { color: var(--muted); }
 .sound-trend.is-recede::before { content: "▼ "; }
 
-/* 비슷한 소리 순위: 한 줄 칩 */
+/* 비슷한 소리 순위: 3줄 고정 목록 (순위 · 이름 · 점수). 결과가 없어도 3줄 자리를 그대로 잡는다 */
 .top-title {
-  margin: auto 0 0;
-  padding-top: 16px;
+  margin: 12px 0 0;
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--faint);
 }
 .top-list {
-  display: flex;
-  flex-wrap: wrap;     /* 3위가 잘리지 않게 두 줄까지 허용 (위쪽 빈 자리가 줄어들 뿐 카드 높이는 그대로) */
-  gap: 6px;
-  margin: 6px 0 0;
+  display: grid;
+  grid-template-rows: repeat(3, 26px);
+  gap: 2px;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
   counter-reset: rank;
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   font-variant-numeric: tabular-nums;
 }
 .top-list li {
   counter-increment: rank;
   display: flex;
   align-items: center;
-  flex: 0 1 auto;      /* 자리가 모자라면 이름을 줄인다 (점수는 항상 보임) */
   min-width: 0;
-  max-width: 100%;
+  padding: 0 10px 0 4px;
   white-space: nowrap;
-  padding: 4px 10px 4px 4px;
-  background: rgba(22, 35, 63, 0.05);
-  border: 1px solid rgba(22, 35, 63, 0.06);
-  border-radius: 999px;
+  background: rgba(22, 35, 63, 0.04);
+  border-radius: 8px;
 }
 .top-list li::before {
   content: counter(rank);
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-right: 6px;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
   border-radius: 50%;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 800;
   color: var(--muted);
   background: #fff;
 }
 .top-list li:first-child { font-weight: 700; }
 .top-list li:first-child::before { color: #fff; background: var(--ink); }
-.top-list .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.top-list .score { flex: none; margin-left: 5px; color: var(--muted); font-weight: 600; }
-.top-list .top-empty { background: none; border-color: transparent; padding: 4px 0; color: var(--faint); }
+.top-list .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.top-list .score { flex: none; margin-left: 8px; color: var(--muted); font-weight: 600; }
+.top-list .top-empty { background: none; padding: 0; color: var(--faint); }
 .top-list .top-empty::before { content: none; }
 
-.model-status { margin: 10px 0 0; font-size: 0.75rem; color: var(--faint); }
+.model-status {
+  height: calc(3 * 1.4em);   /* 3줄 고정 (모델 오류 문구 기준) */
+  margin: 10px 0 0;
+  overflow: hidden;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: var(--faint);
+}
 .model-status.is-error { color: var(--danger); font-weight: 700; }
 
 /* ── 소리 크기 (한 줄 요약 + 막대 + 작은 그래프) ── */
@@ -230,9 +249,11 @@ body {
 }
 .level-label {
   margin: 0;
+  min-width: 4.6em;           /* '대기 중'·'조용함' 기준 너비 고정 */
   padding: 2px 10px;
   font-size: 0.85rem;
   font-weight: 700;
+  text-align: center;
   color: var(--muted);
   background: rgba(22, 35, 63, 0.06);
   border-radius: 999px;
@@ -248,13 +269,16 @@ body {
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  min-width: 5.2ch;           /* '≤-80'까지 들어가는 너비 고정 */
+  text-align: right;
+  white-space: nowrap;
 }
 .level-number .unit { margin-left: 4px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0; color: var(--faint); }
 
 .meter {
   position: relative;
   height: 12px;
-  margin-top: 12px;
+  margin-top: 10px;
   background: #e8edf6;
   border-radius: 999px;
   overflow: hidden;
@@ -283,7 +307,7 @@ body {
 .history {
   display: block;
   width: 100%;
-  height: 56px;
+  height: 44px;
   margin-top: 10px;
   background: #f6f8fc;
   border-radius: 10px;
@@ -353,6 +377,7 @@ body {
   color: var(--faint);
   text-align: center;
   text-wrap: balance;
+  height: calc(2 * 1.45em);
 }
 .privacy::before { content: "🔒 "; }
 
