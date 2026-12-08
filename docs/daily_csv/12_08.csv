@@ -7,3 +7,8 @@
 2026-12-08,하민,Done,작업 화면 다듬기,로고 · 부제(주변 소리 알림) · '비슷한 소리' 제목 · style.css 정리 · 기능은 그대로 (#39),완료,web/index.html · web/style.css
 2026-12-08,하민,Done,소리 이름 한국어,YAMNet 라벨 521개 한국어 이름을 web/yamnet-ko.js로 · classifier.js의 일부 이름 표를 대체 · 영어 라벨은 점수 계산 · classes.json용으로 그대로 (#40),완료,web/yamnet-ko.js · web/classifier.js · web/style.css
 2026-12-08,하민,Test,PR 검토 · Merge,#37 12-07 기록 · #38 README · 녹음 가이드 검토 후 Merge,완료,PR #37 · #38
+2026-12-08,준형,Refactor,공통 계산 src/common.py로,two_of_three · alert_steps · forward · GRID 등을 한곳에 · train_head 기준 후보 반올림 4→5자리(train_cnn과 같게) · 결과 숫자는 그대로 (#42),완료,src/common.py · src/train_head.py
+2026-12-08,준형,Fix,웹 알림 클래스마다 · 모노 문구 · 0.5초,동시에 확정되면 클래스마다 알림 · 화면은 확률로 고르기 · 1채널이면 모노 문구 · 판단 간격 48kHz 0.512 → 0.5초 (#43),완료,web/alert.js · web/main.js · web/stereo.js
+2026-12-08,하민,Test,PR 검토 · Merge,#41 12-08 기록 · #42 공통 계산 · #43 웹 알림 수정 검토 후 Merge,완료,PR #41 · #42 · #43
+2026-12-08,준형,Test,폰 실측 2차 (집),Galaxy S22 · PC 스피커 유튜브 사이렌 · 경적 · 화면 녹화 · 분류기 방식: 사이렌 확정 확실 100% · 경적 확정 · 5초 재알림 · 진동 길게 3번 · 1채널(모노) 문구 · 불러오기 78ms / YAMNet 방식: 사이렌 확실 97% · 경적 확정 · 0.5초당 45ms(분류기 36ms) · 표시 문제 2개 발견,완료,web/ (사이트 폰 확인)
+2026-12-08,준형,Fix,재알림 5초 · 확정 카드 점수 · 설명 글자,재알림이 판단 시각 흔들림으로 절반쯤 5.5초 → 250ms 여유 · 확정 카드에 지금 점수(확률 0%) → 마지막으로 기준 넘은 점수 · 알림 아닐 때 '긴급 · …' 글자가 남던 것 지움 · 대신 판단할 때 변환표 맞추기 (#44),검토 중,web/alert.js · web/main.js · web/classifier.js
