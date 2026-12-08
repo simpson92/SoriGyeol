@@ -28,6 +28,7 @@ export function createAlertEngine({
 } = {}) {
   const recent = new Map();     // id → [true/false, ...] 최근 windowCount개
   const lastFiredAt = new Map(); // id → 마지막 알림 시각
+  const lastPassed = new Map();  // id → 마지막으로 기준을 넘은 구간의 값 (점수 · 확률)
   let shown = null;             // { target, score, at }
 
   // 서로 다른 클래스를 비교할 때 쓰는 값: 변환표 확률(rank) → 없으면 점수 ÷ 기준
@@ -44,8 +45,12 @@ export function createAlertEngine({
       let pending = null;
       const fired = [];
 
-      for (const t of scored) {
-        const passed = t.score >= t.threshold;
+      for (const cur of scored) {
+        const passed = cur.score >= cur.threshold;
+        if (passed) lastPassed.set(cur.id, cur);
+        // 3번 중 2번이면 이번 구간이 기준 아래여도 확정 → 이때 지금 점수(예: 1%)를 보여 주면
+        // "긴급 · 낮음 · 확률 1%"처럼 앞뒤가 안 맞음 (12-08 집 폰 실측) → 마지막으로 넘은 구간 값을 씀
+        const t = passed ? cur : (lastPassed.get(cur.id) ?? cur);
         const list = recent.get(t.id) ?? [];
         list.push(passed);
         if (list.length > windowCount) list.shift();
@@ -75,6 +80,7 @@ export function createAlertEngine({
     reset() {
       recent.clear();
       lastFiredAt.clear();
+      lastPassed.clear();
       shown = null;
     },
   };

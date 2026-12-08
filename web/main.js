@@ -400,6 +400,8 @@ function renderSound({ top, targets: scored, mode }) {
   } else {
     el.soundCard.className = 'sound-card';
     el.soundName.textContent = top[0] ? top[0].name : '—';
+    // 이름만 바꾸면 앞 알림의 "긴급 · …" 글자가 남아 "테레민 / 긴급 · …"처럼 보임 (12-08 집 폰 실측)
+    el.soundDetail.textContent = '알림 대상 아님 · 기준 아래';
   }
 
   el.topList.replaceChildren(
