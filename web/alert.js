@@ -3,6 +3,10 @@
 // - 최근 WINDOW_COUNT번 중 REQUIRED번 이상 기준 점수를 넘으면 확정
 //   (YAMNet은 같은 사이렌도 구간마다 '오페라'로 착각하는 등 흔들리므로 한 번 튄 점수로는 알리지 않는다)
 // - 확정되면 알림(진동·화면 깜빡임)을 보내되, 같은 소리는 COOLDOWN_MS 동안 다시 알리지 않는다
+//   알림은 클래스마다 따로 판단한다 (12-08: 사이렌 · 경적이 동시에 확정되면 둘 다 알림 대상. 전에는 하나만 골라 나머지가 묻혔음)
+//   → Python 평가(eval_yamnet · train_head · eval_recordings의 클래스별 확정 횟수)와 같은 규칙
+// - 화면에는 하나만 보여 준다: 우선순위(숫자가 작을수록 긴급) → 믿을 만한 정도(rank)가 큰 쪽
+//   rank = 변환표 확률(main.js가 붙여 줌). 없으면 점수 ÷ 기준 (클래스마다 기준이 달라서 원점수끼리는 비교하지 않음)
 // - 화면에는 마지막 확정 후 HOLD_MS 동안 그 소리를 계속 보여 준다 (깜빡임 방지)
 //
 // 화면·브라우저와 무관한 순수 로직이라 단독으로 테스트할 수 있다.
@@ -22,11 +26,19 @@ export function createAlertEngine({
   const lastFiredAt = new Map(); // id → 마지막 알림 시각
   let shown = null;             // { target, score, at }
 
+  // 서로 다른 클래스를 비교할 때 쓰는 값: 변환표 확률(rank) → 없으면 점수 ÷ 기준
+  const rankOf = (t) => (Number.isFinite(t.rank) ? t.rank : t.score / t.threshold);
+  // a가 b보다 앞인가 (우선순위 → rank)
+  const before = (a, b) => !b || a.priority < b.priority || (a.priority === b.priority && rankOf(a) > rankOf(b));
+
   return {
-    // scored: [{ id, name, level, priority, score, threshold }, ...]  (classifier.analyze의 targets)
+    // scored: [{ id, name, level, priority, score, threshold, rank? }, ...]  (classifier.analyze의 targets + 확률)
+    // 반환: confirmed = 화면에 보일 확정 소리 · fired = 이번에 알림을 울릴 소리들(클래스마다) ·
+    //       alertTarget = fired 중 깜빡임 글자에 쓸 하나 · fire = fired가 있는지 · showing · pending
     update(scored, now) {
       let confirmed = null;
       let pending = null;
+      const fired = [];
 
       for (const t of scored) {
         const passed = t.score >= t.threshold;
@@ -37,28 +49,23 @@ export function createAlertEngine({
 
         const hits = list.filter(Boolean).length;
         if (hits >= required) {
-          // 여러 소리가 동시에 확정되면 우선순위(숫자가 작을수록 긴급) → 점수 순
-          if (!confirmed || t.priority < confirmed.priority ||
-              (t.priority === confirmed.priority && t.score > confirmed.score)) {
-            confirmed = t;
+          if (before(t, confirmed)) confirmed = t; // 화면에 보일 하나
+          // 알림은 클래스마다: 이 소리가 COOLDOWN_MS 안에 울린 적 없으면 울림
+          const last = lastFiredAt.get(t.id) ?? -Infinity;
+          if (now - last >= cooldownMs) {
+            fired.push(t);
+            lastFiredAt.set(t.id, now);
           }
-        } else if (hits >= 1 && (!pending || t.score > pending.score)) {
+        } else if (hits >= 1 && (!pending || rankOf(t) > rankOf(pending))) {
           pending = t; // 최근 구간에서 한 번 넘었지만 아직 확정 전
         }
       }
 
-      let fire = false;
-      if (confirmed) {
-        const last = lastFiredAt.get(confirmed.id) ?? -Infinity;
-        if (now - last >= cooldownMs) {
-          fire = true;
-          lastFiredAt.set(confirmed.id, now);
-        }
-        shown = { target: confirmed, at: now };
-      }
+      if (confirmed) shown = { target: confirmed, at: now };
+      const alertTarget = fired.reduce((best, t) => (before(t, best) ? t : best), null);
 
       const showing = shown && now - shown.at < holdMs ? shown.target : null;
-      return { confirmed, fire, showing, pending: showing ? null : pending };
+      return { confirmed, fire: fired.length > 0, fired, alertTarget, showing, pending: showing ? null : pending };
     },
 
     reset() {

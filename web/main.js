@@ -311,7 +311,9 @@ function onAudioChunk(chunk) {
 
   const every = Math.round(audioCtx.sampleRate * CLASSIFY_EVERY_SEC);
   if (classifier && ringFilled === ring.length && sinceLastClassify >= every) {
-    sinceLastClassify = 0;
+    // 남는 샘플을 버리지 않고 다음 간격에 넘긴다 → 평균 0.5초마다 (0으로 되돌리면 2,048샘플 단위라 48kHz에서 0.512초였음, 12-08)
+    // 나머지만 남겨서 모델을 기다리느라 쌓인 경우에도 한꺼번에 여러 번 돌지 않게 한다
+    sinceLastClassify %= every;
     classifyNow();
   }
 }
@@ -372,9 +374,13 @@ function scoreText(id, score) {
 
 function renderSound({ top, targets: scored }) {
   const now = performance.now();
-  const { fire, showing, pending } = alertEngine.update(scored, now);
+  // 서로 다른 클래스를 비교할 수 있게 변환표 확률을 붙여 넘김 (없으면 alert.js가 점수 ÷ 기준으로 비교)
+  const tables = scoreMode === 'head' && head ? calTables.head : calTables.yamnet;
+  const ranked = scored.map((t) => ({ ...t, rank: calibrate(tables, t.id, t.score)?.prob }));
+  const { fire, alertTarget, showing, pending } = alertEngine.update(ranked, now);
 
-  if (fire) notify(showing);
+  // 진동 · 깜빡임은 이번에 울릴 소리 기준 (카드에 보이는 소리가 재알림 대기 중이면 서로 다를 수 있음)
+  if (fire) notify(alertTarget);
 
   if (showing) {
     // 확정 때 점수를 유지 (2초 유지 중 지금 점수가 0으로 떨어져도 "0%"로 보이지 않게, 안건 ④)
