@@ -40,7 +40,7 @@ export function createStereoProbe(audioCtx, source) {
   }
   source.connect(splitter);
   splitter.connect(left, 0);
-  splitter.connect(right, 1); // 모노 입력이면 이 채널은 무음이 된다
+  splitter.connect(right, 1); // 모노 입력이어도 폰 Chrome은 같은 소리를 2채널로 복사해 줄 때가 있음 (12-08 폰 확인) → judgeStereo는 channelCount를 먼저 봄
 
   const bufL = new Float32Array(left.fftSize);
   const bufR = new Float32Array(right.fftSize);
@@ -80,7 +80,8 @@ export function createStereoProbe(audioCtx, source) {
 
 // 측정값을 사람이 읽을 판정으로 바꾼다
 export function judgeStereo(channelCount, r) {
-  if (!Number.isFinite(r.dbR)) {
+  // 마이크 설정이 1채널이면 오디오에 2채널이 보여도 복사본이라 모노로 본다 (12-08: 채널 수 1인데 '2채널이지만…'이 뜨던 것)
+  if (channelCount === 1 || !Number.isFinite(r.dbR)) {
     return { key: 'mono', text: '1채널(모노)로 들어와요. 이 기기·브라우저에서는 마이크만으로 방향을 추정하기 어려워요.' };
   }
   if (r.corr0 > 0.999 && Math.abs(r.diffDb ?? 0) < 0.1) {
