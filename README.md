@@ -86,6 +86,20 @@ YAMNet 없이 처음부터 학습한 작은 CNN(log-mel 입력 · 파라미터 5
 - 0dB에서 YAMNet 그대로는 경적을 절반 넘게 놓치지만(0.382), 분류기는 0.764까지 버팁니다. 사이렌은 분류기가, 경적은 CNN이 더 버텨 3번 비교와 같은 맞교환이 나왔습니다.
 - 섞은 소음도 AI Hub 교통 소리라 말소리 · 바람 같은 실제 거리 소음은 거리 녹음 평가에서 확인합니다 (`src/snr_test.py`).
 
+### 5. 두 모델을 합치면 — 분류기 + CNN 확률 평균 (앙상블)
+
+맞교환하던 두 모델의 확률을 조각마다 평균 내고, 세 모델 모두 같은 방법(val에서 오알림 목표)으로 기준을 다시 골라 시드 5쌍으로 비교했습니다.
+
+| 시드 5개 | 한국 경적 재현율 | 해외 사이렌 AUC (처음 듣는 녹음) |
+|---|---|---|
+| 작은 분류기 (학습률 3e-4) | 0.901 ~ 0.937 | 0.931 ~ 0.952 |
+| 자체 CNN | 0.968 ~ 0.996 | 0.837 ~ 0.908 |
+| **앙상블 (평균)** | **0.974 ~ 0.996** | **0.922 ~ 0.951** |
+| 같은 시드끼리 | 분류기보다 5 / 5번 나음 · CNN과 비슷 | CNN보다 5 / 5번 나음 · 분류기와 비슷 |
+
+- 한국 경적은 CNN만큼, 처음 듣는 사이렌은 분류기만큼 → 두 장점을 거의 다 가집니다 (둘보다 확실히 낫지는 않음). 한국 사이렌 0.992 ~ 0.996 · 오알림은 5.77시간에 2 ~ 4번으로 두 모델 범위 안입니다.
+- 웹에 붙이려면 CNN도 브라우저에서 돌려야 해서(log-mel · ONNX), 거리 녹음 평가에서 네 모델(YAMNet 그대로 · 분류기 · CNN · 앙상블)을 같이 채점해 정합니다 (`src/ensemble_test.py`).
+
 ## 한계 · 다음 할 일
 
 - AI Hub의 학습 · test 데이터는 같은 녹음 사업이라 **실제 거리보다 좋게 나왔을 수 있음** → 폰으로 직접 녹음한 거리 소리로 평가 준비 중 ([녹음 가이드](docs/recording-guide.md) · `src/eval_recordings.py`)
@@ -111,7 +125,7 @@ YAMNet 없이 처음부터 학습한 작은 CNN(log-mel 입력 · 파라미터 5
 unzip_aihub → build_manifest → make_split → resample_16k → make_windows   # 데이터 준비
 → extract_yamnet (.venv-mp, MediaPipe 0.10.21) → eval_yamnet              # YAMNet 평가 · 기준 점수
 → train_head → export_head (→ web/models/head_v1.json)                    # 작은 분류기
-   (비교) train_cnn · seed_summary · snr_test · eval_recordings
+   (비교) train_cnn · seed_summary · snr_test · ensemble_test · eval_recordings
 ```
 
 ## 문서

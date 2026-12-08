@@ -1,7 +1,7 @@
 # 실제 거리 녹음 가이드 (⑨)
 
 AI Hub test는 학습 데이터와 **같은 녹음 사업**이라 실제 거리보다 점수가 좋게 나왔을 수 있어요.
-폰으로 직접 녹음한 거리 소리로 세 모델(YAMNet 그대로 · YAMNet + 분류기 · 자체 CNN)을 다시 확인해요.
+폰으로 직접 녹음한 거리 소리로 네 모델(YAMNet 그대로 · YAMNet + 분류기 · 자체 CNN · 앙상블)을 다시 확인해요.
 
 - 녹음 · 라벨: 준형 (소리가 나는 집 PC에서 라벨)
 - 평가: `src/eval_recordings.py` (학원 PC)
@@ -81,7 +81,7 @@ MMDD_장소_폰위치_번호.m4a          예) 1205_큰길_손_01.m4a · 1205_�
 ```bash
 source .venv/bin/activate      && python src/eval_recordings.py prep      # 16kHz로 바꾸기 · 라벨 확인
 source .venv-mp/bin/activate   && python src/eval_recordings.py extract   # YAMNet 점수 · 임베딩
-source .venv/bin/activate      && python src/eval_recordings.py eval      # 세 모델 채점
+source .venv/bin/activate      && python src/eval_recordings.py eval      # 네 모델 채점
 ```
 - m4a를 못 읽는다고 나오면 `sudo apt install ffmpeg`
 - 녹음을 더 넣으면 세 단계를 처음부터 다시 (전체를 다시 채점)
@@ -92,7 +92,7 @@ source .venv/bin/activate      && python src/eval_recordings.py eval      # 세 
 - **잡음**: 같은 클래스 확정이 `[라벨 시작, 라벨 끝 + 2초]` 안에 있음 (판단에 1초쯤 걸려서) · **늦음** = 첫 확정 − 라벨 시작
 - **오알림**: 같은 클래스 이벤트에도, `skip`에도 안 걸린 확정 (경적 중에 사이렌 알림이 울린 것도 오알림)
 - **시간당 오알림** = 오알림 ÷ (녹음 전체 − skip) 시간
-- 기준: YAMNet 그대로 = `classes.yaml`(지금 웹 0.45 / 0.15) · 분류기 = `web/models/head_v1.json` 안의 값 · CNN = 12-01 비교 값(0.986 / 0.997)
+- 기준: YAMNet 그대로 = `classes.yaml`(지금 웹 0.45 / 0.15) · 분류기 = `web/models/head_v1.json` 안의 값 · CNN = 12-01 비교 값(0.986 / 0.997) · 앙상블(분류기 + CNN 확률 평균) = 12-04 `ensemble_test.py` 시드 42 값(0.84 / 0.76)
 
 ### 결과 읽기
 - 재현율 옆 괄호(잡은 수 / 전체)를 꼭 같이 보기 — 이벤트가 적으면 1개로 크게 움직임
