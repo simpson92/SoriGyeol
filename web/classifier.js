@@ -111,9 +111,7 @@ export function analyze(classifier, samples, sampleRate, targets) {
     return { ...t, score, label };
   });
 
-  const hit =
-    scored.filter((t) => t.score >= t.threshold).sort((a, b) => b.score - a.score)[0] ?? null;
-
+  // 알림 판단(기준 넘음 · 3번 중 2번)은 alert.js가 한다
   // windows: 입력이 몇 조각으로 분석됐는지 (0.975초를 넣으면 1개가 정상)
-  return { top, targets: scored, hit, windows: results.length };
+  return { top, targets: scored, windows: results.length };
 }

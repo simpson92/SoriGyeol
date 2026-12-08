@@ -258,7 +258,7 @@ async function prepareClassifier() {
     el.embedInfo.textContent = embedder
       ? `임베딩: 준비 완료 (MediaPipe ${MEDIAPIPE_VERSION}) · 감지를 시작하면 0.5초마다 1,024개를 꺼내요`
       : `임베딩: 모델을 불러오지 못했어요 (${models.embedderError?.message ?? '알 수 없음'}) · 분류는 그대로 동작`;
-      await prepareHeadModel();
+    await prepareHeadModel();
   } catch (err) {
     console.error(err);
     setModelStatus('소리 분류 모델을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요. (소리 크기는 계속 볼 수 있어요)', true);
@@ -338,11 +338,11 @@ function classifyNow() {
     const t2 = performance.now();
     const probs = runHead(head, lastEmbedding);
     el.info.dataset.headMs = (performance.now() - t2).toFixed(1);
-    result = scoreWithHead(head, probs, targets, classNames);
+    result = { ...scoreWithHead(head, probs, targets, classNames), mode: 'head' };
   } else {
     // YAMNet 방식 (분류기 방식인데 이번 구간 임베딩이 없을 때도 이쪽으로)
     const t0 = performance.now();
-    result = analyze(classifier, windowed, audioCtx.sampleRate, targets);
+    result = { ...analyze(classifier, windowed, audioCtx.sampleRate, targets), mode: 'yamnet' };
     el.info.dataset.classifyMs = (performance.now() - t0).toFixed(0);
     el.info.dataset.windows = String(result.windows);
   }
@@ -366,17 +366,22 @@ function renderEmbedding(vector, windows, ms) {
     ` · L2 ${Math.sqrt(sq).toFixed(4)} · 조각 ${windows}개`;
 }
 
+// 변환표는 점수를 실제로 낸 방식 것으로 고른다 (12-08 검수: 분류기 방식인데 그 구간 임베딩이 없어
+// YAMNet 점수로 대신 판단할 때 분류기 변환표를 쓰면 확률 · 등급이 엉뚱하게 나옴)
+const tablesFor = (mode) => (mode === 'head' ? calTables.head : calTables.yamnet);
+
 // 화면에 보여 줄 '믿을 만한 정도': 변환표가 있으면 "확실 · 확률 97%", 없으면 "점수 59%" (H3)
-function scoreText(id, score) {
-  const c = calibrate(scoreMode === 'head' && head ? calTables.head : calTables.yamnet, id, score);
+function scoreText(mode, id, score) {
+  const c = calibrate(tablesFor(mode), id, score);
   return c ? `${c.level} · 확률 ${Math.round(c.prob * 100)}%` : `점수 ${Math.round(score * 100)}%`;
 }
 
-function renderSound({ top, targets: scored }) {
+function renderSound({ top, targets: scored, mode }) {
   const now = performance.now();
   // 서로 다른 클래스를 비교할 수 있게 변환표 확률을 붙여 넘김 (없으면 alert.js가 점수 ÷ 기준으로 비교)
-  const tables = scoreMode === 'head' && head ? calTables.head : calTables.yamnet;
-  const ranked = scored.map((t) => ({ ...t, rank: calibrate(tables, t.id, t.score)?.prob }));
+  // mode도 붙여 둠 → 화면에 2초 유지하는 동안에도 확정 때 방식의 변환표로 표시
+  const tables = tablesFor(mode);
+  const ranked = scored.map((t) => ({ ...t, mode, rank: calibrate(tables, t.id, t.score)?.prob }));
   const { fire, alertTarget, showing, pending } = alertEngine.update(ranked, now);
 
   // 진동 · 깜빡임은 이번에 울릴 소리 기준 (카드에 보이는 소리가 재알림 대기 중이면 서로 다를 수 있음)
@@ -387,14 +392,16 @@ function renderSound({ top, targets: scored }) {
     el.soundCard.className = `sound-card is-${showing.level}`;
     el.soundName.textContent = showing.name;
     el.soundDetail.textContent =
-      `${showing.level === 'urgent' ? '긴급' : '주의'} · ${scoreText(showing.id, showing.score)}`;
+      `${showing.level === 'urgent' ? '긴급' : '주의'} · ${scoreText(showing.mode, showing.id, showing.score)}`;
   } else if (pending) {
     el.soundCard.className = 'sound-card';
     el.soundName.textContent = `${pending.name}?`;
-    el.soundDetail.textContent = `확인 중… (${scoreText(pending.id, pending.score)})`;
+    el.soundDetail.textContent = `확인 중… (${scoreText(pending.mode, pending.id, pending.score)})`;
   } else {
     el.soundCard.className = 'sound-card';
     el.soundName.textContent = top[0] ? top[0].name : '—';
+    // 이름만 바꾸면 앞 알림의 "긴급 · …" 글자가 남아 "테레민 / 긴급 · …"처럼 보임 (12-08 집 폰 실측)
+    el.soundDetail.textContent = '알림 대상 아님 · 기준 아래';
   }
 
   el.topList.replaceChildren(
