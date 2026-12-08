@@ -45,31 +45,20 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import torch
-import yaml
 from sklearn.metrics import roc_auc_score
 from torch import nn
 
 import eval_yamnet as ev  # 같은 알림 규칙(two_of_three · count_alerts) · 변환표 도구를 그대로 씀
+from common import GRID, GRID_FA, load_classes  # noqa: F401 (train_cnn · ensemble_test가 th.로 씀)
+from common import forward as forward_np        # export_head · 웹과 같은 계산 (이름은 예전 그대로)
 
 ROOT, YDIR = ev.ROOT, ev.YDIR
-# 분류기 확률은 1 근처에 몰려 있어서 0.99 위도 촘촘하게 봄 (0.99에서 멈추면 더 높은 기준을 못 봄)
-TOP = [0.991, 0.992, 0.993, 0.994, 0.995, 0.996, 0.997, 0.998, 0.999, 0.9995, 0.9999, 0.99995, 0.99999]
-GRID = np.unique(np.round(np.concatenate([np.arange(0.01, 0.995, 0.01), TOP]), 4))      # 재현율 계산용
-GRID_FA = np.unique(np.round(np.concatenate([np.arange(0.02, 0.975, 0.02),
-                                             np.arange(0.98, 0.9905, 0.002), TOP]), 4))  # 시간당 오알림 계산용
+# 기준 후보 GRID · GRID_FA는 common.py (12-08: 4자리 반올림이라 1.0이 후보에 들어가던 것을 5자리로 · train_cnn과 같게)
 GROUPS = ev.GROUPS
 SEED = 42
 
 
-# ---------------------------------------------------------------- 불러오기
-def load_classes():
-    classes = yaml.safe_load((ROOT / "configs/classes.yaml").read_text(encoding="utf-8"))["classes"]
-    names = [c["id"] for c in classes if c["enabled"]]                      # 모델 출력 순서
-    alert = [c["id"] for c in classes if c["enabled"] and c["priority"] > 0]  # 알림 대상
-    web_th = {c["id"]: c.get("threshold", 0.3) for c in classes if c["id"] in alert}
-    return names, alert, web_th
-
-
+# ---------------------------------------------------------------- 불러오기 (load_classes는 common.py)
 def load_emb(split, names):
     w = pd.read_csv(YDIR / f"{split}_windows.csv", low_memory=False)
     e = np.load(YDIR / f"{split}_emb.npy")
@@ -158,18 +147,6 @@ def export_layers(model, mean, std):
         layers.append({"in": W.shape[1], "out": W.shape[0],
                        "activation": "softmax" if i == len(lin) - 1 else "relu", "W": W, "b": b})
     return layers
-
-
-def forward_np(layers, X):
-    h = X.astype(np.float64)
-    for L in layers:
-        h = h @ np.asarray(L["W"]).T + np.asarray(L["b"])
-        if L["activation"] == "relu":
-            h = np.maximum(h, 0)
-        else:
-            h = np.exp(h - h.max(axis=1, keepdims=True))
-            h = h / h.sum(axis=1, keepdims=True)
-    return h
 
 
 def to_json(layers, names, name, info, train_on, n_train):

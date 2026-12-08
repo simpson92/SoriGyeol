@@ -55,9 +55,7 @@ SEED = 42
 SR, N_FFT, WIN_LEN, HOP, N_MELS, FMIN, FMAX = 16000, 512, 400, 160, 64, 125.0, 7500.0
 N_FRAMES = 1 + (ex.CLIP - WIN_LEN) // HOP   # 96
 
-TOP = [0.991, 0.992, 0.993, 0.994, 0.995, 0.996, 0.997, 0.998, 0.999, 0.9995, 0.9999, 0.99995, 0.99999]
-GRID = np.unique(np.round(np.concatenate([np.arange(0.01, 0.995, 0.01), TOP]), 5))
-GRID_FA = np.unique(np.round(np.concatenate([np.arange(0.02, 0.975, 0.02), np.arange(0.98, 0.9905, 0.002), TOP]), 5))
+# 기준 후보 · 고르는 법은 train_head.pick (common.GRID · GRID_FA) 하나를 같이 씀 (12-08)
 
 
 # ---------------------------------------------------------------- 1) log-mel 특징
@@ -236,15 +234,8 @@ def train(Xtr, ytr, Xva, yva, n_cls, args, dev):
     return model, mean, std, hist, info
 
 
-# ---------------------------------------------------------------- 3) 평가
-def pick(f, series, c, key, target, max_fa, ds):
-    rec = [(t, th.recall(f, c, key, t, ds)) for t in GRID]
-    ok = [t for t, r in rec if r >= target]
-    t_rec = max(ok) if ok else max(rec, key=lambda z: (z[1], z[0]))[0]
-    for t in GRID_FA:
-        if th.fa_per_hour(f, series, {key: t}, ds) <= max_fa:
-            return (float(t_rec), bool(ok)), (float(t), True)
-    return (float(t_rec), bool(ok)), (float(GRID_FA[-1]), False)
+# ---------------------------------------------------------------- 3) 평가 (기준 고르기 = train_head.pick)
+pick = th.pick
 
 
 def main():
