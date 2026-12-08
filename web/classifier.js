@@ -7,6 +7,7 @@ import {
   AudioEmbedder,
   FilesetResolver,
 } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@0.10.21/audio_bundle.mjs';
+import { YAMNET_KO } from './yamnet-ko.js';
 
 // MediaPipe 버전은 0.10.21 하나로 맞춘다 (12-01)
 // - 1.2.3에는 AudioEmbedder가 없음 (임베딩 모델도 못 읽음, 11-22 준형 확인)
@@ -47,58 +48,9 @@ export async function loadTargets() {
     }));
 }
 
-// 상위 결과를 보여 줄 때 쓰는 한국어 이름 (없으면 영어 그대로)
-const KO = {
-  Speech: '말소리',
-  'Child speech, kid speaking': '아이 말소리',
-  Conversation: '대화',
-  Music: '음악',
-  Silence: '조용함',
-  'Inside, small room': '실내 소리',
-  'Inside, large room or hall': '넓은 실내 소리',
-  Television: 'TV',
-  Typing: '타자 소리',
-  'Computer keyboard': '키보드',
-  Clapping: '박수',
-  'Hands': '손 소리',
-  'Finger snapping': '손가락 튕기기',
-  Laughter: '웃음소리',
-  Dog: '개',
-  Bark: '개 짖는 소리',
-  Vehicle: '차량',
-  Car: '자동차',
-  Traffic: '교통 소음',
-  'Traffic noise, roadway noise': '도로 소음',
-  Engine: '엔진',
-  Wind: '바람',
-  Rain: '비',
-  Water: '물소리',
-  'Beep, bleep': '삐 소리',
-  'Sine wave': '단일음',
-  Tick: '똑딱 소리',
-  'Alarm clock': '알람 시계',
-  'Car alarm': '자동차 경보',
-  Buzzer: '버저',
-  Door: '문 소리',
-  Siren: '사이렌',
-  'Civil defense siren': '민방위 사이렌',
-  'Police car (siren)': '경찰차 사이렌',
-  'Ambulance (siren)': '구급차 사이렌',
-  'Fire engine, fire truck (siren)': '소방차 사이렌',
-  'Emergency vehicle': '긴급 차량',
-  'Vehicle horn, car horn, honking': '자동차 경적',
-  'Air horn, truck horn': '트럭 경적',
-  Toot: '경적',
-  'Smoke detector, smoke alarm': '화재감지기',
-  'Fire alarm': '화재경보',
-  Alarm: '경보음',
-  Doorbell: '초인종',
-  'Ding-dong': '딩동',
-  Knock: '노크',
-};
-
+// 상위 결과를 보여 줄 때 쓰는 한국어 이름 (521개 전부, web/yamnet-ko.js). 혹시 없으면 영어 그대로
 export function koName(label) {
-  return KO[label] ?? label;
+  return YAMNET_KO[label] ?? label;
 }
 
 // 분류 모델과 임베딩 모델을 같은 WASM으로 불러온다.
