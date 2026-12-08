@@ -15,6 +15,10 @@ export const WINDOW_COUNT = 3;   // 최근 3구간 (0.5초 간격 → 약 1.5초
 export const REQUIRED = 2;       // 그중 2구간 이상
 export const COOLDOWN_MS = 5000; // 같은 소리 재알림 간격
 export const HOLD_MS = 2000;     // 확정된 소리를 화면에 유지하는 시간
+// 판단 시각은 오디오 조각(2,048샘플 ≈ 43ms)이 도착한 때라 0.5초 간격이 조금씩 흔들린다.
+// 5,000ms를 딱 맞춰 비교하면 10번째 판단이 4,98x ms로 잡혀 재알림이 5.5초로 밀리는 경우가 절반쯤 생김 (12-08 검수)
+// → 판단 간격의 절반만큼 여유를 둬서 Python(alert_steps: 10번 뒤)과 같게 10번째 판단에서 다시 알린다
+export const COOLDOWN_SLACK_MS = 250;
 
 export function createAlertEngine({
   windowCount = WINDOW_COUNT,
@@ -52,7 +56,7 @@ export function createAlertEngine({
           if (before(t, confirmed)) confirmed = t; // 화면에 보일 하나
           // 알림은 클래스마다: 이 소리가 COOLDOWN_MS 안에 울린 적 없으면 울림
           const last = lastFiredAt.get(t.id) ?? -Infinity;
-          if (now - last >= cooldownMs) {
+          if (now - last >= cooldownMs - COOLDOWN_SLACK_MS) {
             fired.push(t);
             lastFiredAt.set(t.id, now);
           }
