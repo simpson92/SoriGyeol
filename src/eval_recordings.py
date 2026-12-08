@@ -42,6 +42,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from common import alert_steps, forward, parse_th, two_of_three  # noqa: E402 (numpy · pandas만 → .venv-mp에서도 됨)
+from common import md_table as md  # noqa: E402
 RDIR = ROOT / "data" / "recordings"
 RAW, LAB, WORK, OUT = RDIR / "raw", RDIR / "labels", RDIR / "work", RDIR / "eval"
 AUDIO_EXT = {".m4a", ".wav", ".mp3", ".aac", ".flac", ".ogg", ".3gp", ".amr"}
@@ -49,7 +51,6 @@ EVENT = ("siren", "horn")          # 라벨에 쓸 수 있는 알림 클래스
 SKIP = "skip"                      # 채점에서 뺄 구간 (내 목소리 · 잘 모르는 소리 · 녹음 잡음)
 SR, WIN, HOP_S = 16000, 1.0, 0.5   # make_windows.py와 같은 1초 조각 · 0.5초 간격
 MATCH_AFTER = 2.0                  # 라벨 끝 뒤로 2초까지 확정되면 잡은 것으로
-COOLDOWN = 10                      # 5초 = 10번 (eval_yamnet.COOLDOWN과 같음)
 DEFAULT_CNN_TH = ["siren=0.986", "horn=0.997"]
 DEFAULT_ENS_TH = ["siren=0.84", "horn=0.76"]    # ensemble_test.py 시드 42 (head_v1 + CNN all) · val 오알림 목표
 
@@ -79,46 +80,10 @@ def name_parts(stem):
     return dict(zip(["날짜", "장소", "폰위치", "번호"], p)) if len(p) == 4 else {}
 
 
-def two_of_three(x):
-    """eval_yamnet.two_of_three와 같음: 조각마다 '최근 3번 중 두 번째로 큰 점수'"""
-    if len(x) == 1:
-        return x.copy()
-    p = np.concatenate([[-np.inf, -np.inf], x])
-    return np.sort(np.stack([p[:-2], p[1:-1], p[2:]], axis=1), axis=1)[:, 1]
-
-
-def alert_steps(c2, th):
-    """eval_yamnet.count_alerts와 같은 규칙으로 확정된 조각 번호 목록"""
-    out, last = [], -COOLDOWN
-    for t in np.flatnonzero(c2 >= th):
-        if t - last >= COOLDOWN:
-            out.append(int(t))
-            last = t
-    return out
-
-
 def peak(x, t_start, a, b):
     """라벨 구간 [a, b]과 겹치는 조각 중 가장 높은 점수 (놓친 이벤트가 기준에 얼마나 못 미쳤는지)"""
     m = (t_start + WIN > a) & (t_start < b)
     return round(float(x[m].max()), 4) if m.any() else np.nan
-
-
-def md(df, floatfmt="{:.3f}"):
-    """eval_yamnet.md_table과 같은 마크다운 표 (sklearn 없이)"""
-    lines = ["| " + " | ".join(map(str, df.columns)) + " |", "|" + "---|" * len(df.columns)]
-    for _, r in df.iterrows():
-        cells = [floatfmt.format(v) if isinstance(v, (float, np.floating)) and not pd.isna(v) else
-                 ("-" if pd.isna(v) else str(v)) for v in r]
-        lines.append("| " + " | ".join(cells) + " |")
-    return "\n".join(lines)
-
-
-def parse_th(items):
-    th = {}
-    for t in items:
-        c, v = t.split("=")
-        th[c] = float(v)
-    return th
 
 
 # ---------------------------------------------------------------- 1) prep (.venv)
@@ -208,14 +173,7 @@ def yamnet_scores(scores, alert):
 
 def head_scores(emb, path):
     h = json.loads(path.read_text(encoding="utf-8"))
-    x = emb.astype(np.float64)
-    for L in h["layers"]:                                    # export_head.forward()와 같은 계산
-        x = x @ np.asarray(L["W"]).T + np.asarray(L["b"])
-        if L["activation"] == "relu":
-            x = np.maximum(x, 0)
-        else:
-            x = np.exp(x - x.max(axis=1, keepdims=True))
-            x = x / x.sum(axis=1, keepdims=True)
+    x = forward(h["layers"], emb)                            # common.forward = export_head · 웹과 같은 계산
     return {c: x[:, i] for i, c in enumerate(h["classes"]) if c in h["threshold"]}, h["threshold"], h["name"]
 
 

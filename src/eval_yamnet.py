@@ -39,13 +39,13 @@ import yaml
 from sklearn.isotonic import IsotonicRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+from common import COOLDOWN, HOP_S, count_alerts, md_table, two_of_three  # noqa: F401 (다른 스크립트가 ev.로 씀)
+
 ROOT = Path(__file__).resolve().parents[1]
 YDIR = ROOT / "data" / "yamnet"
 OUT = YDIR / "eval"
 MANIFEST = ROOT / "data" / "processed" / "manifest.csv"
 
-HOP_S = 0.5
-COOLDOWN = 10            # 5초 = 10번 (같은 소리 재알림 금지)
 GRID = np.round(np.arange(0.01, 1.51, 0.01), 2)   # 재현율 계산용 (sum은 1을 넘을 수 있음)
 GRID_FA = np.round(np.arange(0.05, 1.51, 0.05), 2)  # 시간당 오알림 계산용 (느려서 간격 넓게)
 MODES = ("max", "sum")
@@ -87,24 +87,7 @@ def load_split(split, idx):
     return w, s
 
 
-# ---------------------------------------------------------------- 알림 규칙
-def two_of_three(x: np.ndarray) -> np.ndarray:
-    """조각마다 '최근 3번 중 두 번째로 큰 점수' → 이 값이 threshold 이상이면 그 시점에 확정"""
-    if len(x) == 1:
-        return x.copy()
-    p = np.concatenate([[-np.inf, -np.inf], x])
-    return np.sort(np.stack([p[:-2], p[1:-1], p[2:]], axis=1), axis=1)[:, 1]
-
-
-def count_alerts(c2: np.ndarray, th: float) -> int:
-    """5초 안 재알림 금지를 지키며 확정 횟수 세기"""
-    n, last = 0, -COOLDOWN
-    for t in np.flatnonzero(c2 >= th):
-        if t - last >= COOLDOWN:
-            n, last = n + 1, t
-    return n
-
-
+# ---------------------------------------------------------------- 알림 규칙 (two_of_three · count_alerts는 common.py)
 def file_table(w, alert):
     """파일마다: 클래스·방식별 확정 점수(파일 안 최댓값)와 2중3 시계열"""
     rows, series = [], {}
@@ -190,17 +173,7 @@ def ece(p, y, bins=10):
     return e
 
 
-# ---------------------------------------------------------------- 보고서 도우미
-def md_table(df, floatfmt="{:.3f}"):
-    cols = list(df.columns)
-    lines = ["| " + " | ".join(map(str, cols)) + " |", "|" + "---|" * len(cols)]
-    for _, r in df.iterrows():
-        cells = [floatfmt.format(v) if isinstance(v, (float, np.floating)) and not pd.isna(v) else
-                 ("-" if pd.isna(v) else str(v)) for v in r]
-        lines.append("| " + " | ".join(cells) + " |")
-    return "\n".join(lines)
-
-
+# ---------------------------------------------------------------- 보고서 도우미 (md_table은 common.py)
 def top_labels(scores_rows, labels, k=3):
     mean = scores_rows.mean(axis=0)
     top = np.argsort(mean)[::-1][:k]

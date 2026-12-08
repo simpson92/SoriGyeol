@@ -25,7 +25,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yaml
+
+from common import forward
+from common import load_classes as _load_classes
 
 ROOT = Path(__file__).resolve().parents[1]
 YDIR = ROOT / "data" / "yamnet"
@@ -40,27 +42,9 @@ def r6(a):
 
 
 def load_classes():
-    """train_head.load_classes()와 같은 규칙: enabled = 모델 출력 순서, priority > 0 = 알림 대상"""
-    classes = yaml.safe_load((ROOT / "configs/classes.yaml").read_text(encoding="utf-8"))["classes"]
-    names = [c["id"] for c in classes if c["enabled"]]
-    alert = [c["id"] for c in classes if c["enabled"] and c["priority"] > 0]
+    """common.load_classes와 같은 규칙: enabled = 모델 출력 순서, priority > 0 = 알림 대상"""
+    names, alert, _ = _load_classes()
     return names, alert
-
-
-def forward(layers, X, f32=False):
-    """train_head.forward_np()와 같은 계산. f32=True면 웹처럼 W · b · 입력을 float32로 바꿔서 계산"""
-    cast = (lambda a: np.asarray(a, np.float32).astype(np.float64)) if f32 else (lambda a: np.asarray(a, np.float64))
-    h = cast(X)
-    for L in layers:
-        h = h @ cast(L["W"]).T + cast(L["b"])
-        if f32:
-            h = cast(h)                 # 층 출력은 Float32Array에 담김
-        if L["activation"] == "relu":
-            h = np.maximum(h, 0)
-        else:
-            h = np.exp(h - h.max(axis=1, keepdims=True))
-            h = h / h.sum(axis=1, keepdims=True)
-    return h
 
 
 def check_head(h, known_ids):
