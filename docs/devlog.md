@@ -1232,3 +1232,46 @@ python -u src/ensemble_test.py --seeds 42 1 2 3 4 --head-tag lr3e-4  # 1분 → 
 - [ ] `eval_recordings.py`에 앙상블 추가 (녹음 평가 때 네 모델 같이)
 - [ ] 폰 실측 2차 (집) · bg_suspects 듣기 (집)
 - [ ] 실제 거리 녹음 (⑨)
+
+
+---
+
+## 2026-12-07 · ⑨ 준비 — 녹음 평가에 앙상블 추가
+
+### 한 일
+- `src/eval_recordings.py`에 4번째 모델 **앙상블** 추가 (#36): 조각마다 (head_v1 확률 + CNN 확률) ÷ 2, CNN이 있을 때만
+  - 기준 기본값 0.84 / 0.76 (12-04 `ensemble_test.py` 시드 42에서 val로 고른 값) · `--ens-threshold`로 바꿀 수 있음
+  - `--no-cnn`이면 CNN · 앙상블 같이 빠짐 · 나머지 세 모델 동작은 그대로
+- 12-04 기록(devlog · 데일리 CSV) PR #35
+
+### 실행한 명령어
+```bash
+source .venv/bin/activate && python src/eval_recordings.py demo && python src/eval_recordings.py prep
+source .venv-mp/bin/activate && python src/eval_recordings.py extract
+source .venv/bin/activate && python src/eval_recordings.py eval
+rm -f data/recordings/raw/demo_* data/recordings/labels/demo_*     # 실제 녹음과 같이 채점되지 않게
+```
+
+### 결과 — demo (AI Hub test 3분 · 사이렌 5 · 경적 5)
+| 모델 | 기준 (사이렌 / 경적) | 사이렌 | 경적 | 평균 늦음 | 오알림 |
+|---|---|---|---|---|---|
+| YAMNet 그대로 | 0.45 / 0.15 | 4 / 5 | 5 / 5 | 1.2초 | 0 |
+| 분류기 (head_v1) | 0.98 / 0.991 | 5 / 5 | 5 / 5 | 1.1초 | 0 |
+| 자체 CNN | 0.986 / 0.997 | 5 / 5 | 5 / 5 | 1.5초 | 0 |
+| 앙상블 | 0.84 / 0.76 | 5 / 5 | 5 / 5 | 1.1초 | 0 |
+
+- 위 세 모델은 12-02 demo와 같음 → 앙상블을 넣어도 기존 계산 그대로 (스크립트 확인용 · 실제 거리 성능 아님)
+
+### 이야기한 것
+- 폰 실측 2차: 진동 · 폰 마이크 · 폰 속도는 안드로이드 폰이 필요 → 준형. 불러오기 · checkDiff · 기준 표시 · 확신도 · 소리 파일로 알림(PC Chrome 가짜 마이크)은 PC로도 가능 → 하민 님과 나눌지 의논 예정
+- 녹음 순서 다시 정리: 폰 기본 녹음 앱(일반 모드) → 10 ~ 20분씩 걸으며 → Audacity로 siren · horn · skip 라벨(집) → 학원 PC에서 prep · extract · eval (`docs/recording-guide.md`)
+
+### 문제와 해결
+| 문제 | 원인 | 해결 |
+|---|---|---|
+| #36에 #35 커밋까지 같이 보임 | `docs/daily-1204` 위에서 새 브랜치를 만듦 | #35를 먼저 Merge → #36엔 `eval_recordings.py`만 남음 (다시 만들 필요 없음) |
+
+### 다음 할 일
+- [ ] README 결과에 앙상블 · 녹음 가이드 "네 모델"로
+- [ ] 폰 실측 2차 (소리 없는 항목은 학원, 사이렌 · 경적 · 진동은 집)
+- [ ] 실제 거리 녹음 (⑨)
