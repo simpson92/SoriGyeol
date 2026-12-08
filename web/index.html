@@ -10,7 +10,11 @@
 <body>
   <main class="app">
     <header class="app-header">
-      <h1>소리결</h1>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <h1>소리결</h1>
+        <span class="brand-sub">주변 소리 알림</span>
+      </div>
       <p id="status" class="status" role="status" aria-live="polite">'감지 시작'을 누르면 마이크 권한을 물어봐요.</p>
     </header>
 
@@ -20,6 +24,7 @@
       <p class="sound-name" id="soundName" aria-live="assertive">—</p>
       <p class="sound-trend" id="soundTrend" aria-live="polite"></p>
       <p class="sound-detail" id="soundDetail">감지를 시작하면 0.5초마다 소리 종류를 판단해요.</p>
+      <p class="top-title" aria-hidden="true">비슷한 소리</p>
       <ol class="top-list" id="topList" aria-label="비슷한 소리 순위">
         <li class="top-empty">아직 결과가 없어요</li>
       </ol>
