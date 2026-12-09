@@ -140,7 +140,9 @@ body {
 .sound-card {
   display: flex;
   flex-direction: column;
-  border-width: 2px;          /* 안쪽 칸이 모두 고정 높이라 카드 높이도 늘 같다 */
+  height: 25rem;              /* 평소 화면 · 알림 화면 모두 같은 높이 (안쪽 칸 합이 25rem 이하) */
+  overflow: hidden;
+  border-width: 2px;
   border-color: transparent;
   transition: background 150ms, border-color 150ms;
 }
@@ -181,6 +183,85 @@ body {
 .sound-trend.is-approach::before { content: "▲ "; }
 .sound-trend.is-recede { color: var(--muted); }
 .sound-trend.is-recede::before { content: "▼ "; }
+
+/* ── 알림 화면 (확정된 동안): README 배너처럼 경고 아이콘 + 제목 + 소리 이름 + 설명 ──
+   평소 화면의 제목 · 비슷한 소리 · 모델 상태는 숨기고 가운데 정렬. 카드 높이는 그대로(25rem) */
+.alert-head,
+.sound-hint { display: none; }
+
+.sound-card.is-urgent,
+.sound-card.is-normal {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.sound-card.is-urgent :is(.card-title, .top-title, .top-list, .model-status),
+.sound-card.is-normal :is(.card-title, .top-title, .top-list, .model-status) { display: none; }
+
+.sound-card.is-urgent .alert-head,
+.sound-card.is-normal .alert-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.alert-icon { display: block; width: 120px; height: 72px; }
+.alert-icon .tri { fill: var(--loud); }
+.alert-icon .mark { fill: #fff; }
+.alert-icon .wave {
+  fill: none;
+  stroke: var(--loud);
+  stroke-width: 6;
+  stroke-linecap: round;
+  animation: wave 1.2s ease-in-out infinite;
+}
+.alert-icon .w2 { opacity: 0.55; animation-delay: 0.2s; }
+@keyframes wave { 50% { opacity: 0.15; } }
+.sound-card.is-normal .alert-icon .tri { fill: var(--normal); }
+.sound-card.is-normal .alert-icon .wave { stroke: var(--normal); }
+
+.alert-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.sound-card.is-urgent .sound-name,
+.sound-card.is-normal .sound-name {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  margin: 10px 0 0;
+  font-size: 3rem;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sound-card.is-urgent .sound-trend,
+.sound-card.is-normal .sound-trend { margin-top: 2px; }
+
+.sound-card.is-urgent .sound-hint,
+.sound-card.is-normal .sound-hint {
+  display: block;
+  height: calc(2 * 1.45em);  /* 2줄 고정 */
+  max-width: 21em;
+  margin: 6px 0 0;
+  overflow: hidden;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.sound-card.is-urgent .sound-detail,
+.sound-card.is-normal .sound-detail {
+  height: auto;
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
 
 /* 비슷한 소리 순위: 3줄 고정 목록 (순위 · 이름 · 점수). 결과가 없어도 3줄 자리를 그대로 잡는다 */
 .top-title {
@@ -461,6 +542,7 @@ body.is-flashing .sound-card {
 @media (prefers-reduced-motion: reduce) {
   .flash { animation: none; background: var(--flash-bg, #c2410c); }
   .brand-mark i { animation: none !important; }
+  .alert-icon .wave { animation: none; }
 }
 
 .visually-hidden {
