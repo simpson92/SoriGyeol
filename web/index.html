@@ -28,8 +28,22 @@
     <!-- 지금 들리는 소리 -->
     <section class="sound-card" id="soundCard" aria-labelledby="sound-title">
       <h2 id="sound-title" class="card-title">지금 들리는 소리</h2>
+      <!-- 알림이 확정됐을 때만 보이는 머리 (README 배너 화면과 같은 모양) -->
+      <div class="alert-head" aria-hidden="true">
+        <svg class="alert-icon" viewBox="0 0 120 72" width="120" height="72">
+          <path class="wave w1" d="M22 18 a26 26 0 0 0 0 36" />
+          <path class="wave w2" d="M10 8 a40 40 0 0 0 0 56" />
+          <path class="wave w1" d="M98 18 a26 26 0 0 1 0 36" />
+          <path class="wave w2" d="M110 8 a40 40 0 0 1 0 56" />
+          <path class="tri" d="M60 8 c3 0 5 1.6 6.6 4.3 l22 38.5 c3 5.2 -0.6 11.2 -6.6 11.2 h-44 c-6 0 -9.6 -6 -6.6 -11.2 l22 -38.5 c1.6 -2.7 3.6 -4.3 6.6 -4.3z" />
+          <rect class="mark" x="56.5" y="24" width="7" height="20" rx="3.5" />
+          <circle class="mark" cx="60" cy="52" r="4" />
+        </svg>
+        <p class="alert-title" id="alertTitle">위험한 소리가 감지되었어요!</p>
+      </div>
       <p class="sound-name" id="soundName" aria-live="assertive">—</p>
       <p class="sound-trend" id="soundTrend" aria-live="polite"></p>
+      <p class="sound-hint" id="soundHint"></p>
       <p class="sound-detail" id="soundDetail">감지를 시작하면 0.5초마다 소리 종류를 판단해요.</p>
       <p class="top-title" aria-hidden="true">비슷한 소리</p>
       <ol class="top-list" id="topList" aria-label="비슷한 소리 순위">

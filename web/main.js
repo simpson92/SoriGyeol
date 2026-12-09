@@ -44,6 +44,8 @@ const el = {
   soundName: document.getElementById('soundName'),
   soundDetail: document.getElementById('soundDetail'),
   soundTrend: document.getElementById('soundTrend'),
+  soundHint: document.getElementById('soundHint'),
+  alertTitle: document.getElementById('alertTitle'),
   trendInfo: document.getElementById('trendInfo'),
   topList: document.getElementById('topList'),
   modelStatus: document.getElementById('modelStatus'),
@@ -376,6 +378,14 @@ function scoreText(mode, id, score) {
   return c ? `${c.level} · 확률 ${Math.round(c.prob * 100)}%` : `점수 ${Math.round(score * 100)}%`;
 }
 
+// 알림이 확정됐을 때 소리 이름 아래에 보여 줄 설명 (무슨 소리인지 · 어떻게 하면 좋은지)
+// 키는 classes.json의 id. 새 클래스를 켜면 여기에도 한 줄 추가 (없으면 설명 줄은 비어 있음)
+const SOUND_HINT = {
+  siren: '구급차 · 경찰차 · 소방차가 가까이 있을 수 있어요. 길을 비키고 주변을 살펴보세요.',
+  horn: '차나 오토바이가 경적을 울렸어요. 걸음을 멈추고 주변 차를 확인하세요.',
+};
+const ALERT_TITLE = { urgent: '위험한 소리가 감지되었어요!', normal: '주의할 소리가 들려요' };
+
 function renderSound({ top, targets: scored, mode }) {
   const now = performance.now();
   // 서로 다른 클래스를 비교할 수 있게 변환표 확률을 붙여 넘김 (없으면 alert.js가 점수 ÷ 기준으로 비교)
@@ -390,7 +400,9 @@ function renderSound({ top, targets: scored, mode }) {
   if (showing) {
     // 확정 때 점수를 유지 (2초 유지 중 지금 점수가 0으로 떨어져도 "0%"로 보이지 않게, 안건 ④)
     el.soundCard.className = `sound-card is-${showing.level}`;
+    el.alertTitle.textContent = ALERT_TITLE[showing.level] ?? ALERT_TITLE.urgent;
     el.soundName.textContent = showing.name;
+    el.soundHint.textContent = SOUND_HINT[showing.id] ?? '';
     el.soundDetail.textContent =
       `${showing.level === 'urgent' ? '긴급' : '주의'} · ${scoreText(showing.mode, showing.id, showing.score)}`;
   } else if (pending) {
