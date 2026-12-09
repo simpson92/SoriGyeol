@@ -1,0 +1,8 @@
+﻿날짜,작성자,구분,항목,세부내용,상태,관련
+2026-12-09,하민,Feat,PWA (H7),manifest.json · 서비스 워커(화면 파일은 인터넷 먼저 · MediaPipe · YAMNet 모델 약 25MB는 저장본 먼저 · 설치할 때 미리 받기) · 앱 아이콘(192 · 512 · 안드로이드 둥근 틀용 · 아이폰용) · 기존 감지 JS는 그대로 (#47),완료,web/manifest.json · web/sw.js · web/pwa.js · web/icons/ · web/index.html
+2026-12-09,하민,Test,PWA 설치 · 오프라인 시험,PC 헤드리스 Chrome · 설치 조건 오류 0개 · 첫 방문 뒤 저장본 화면 파일 19개 · 모델 5개 · 서버를 끈 상태에서 새로고침 → 모델 준비 · 사이렌 감지 정상 · ?score=head도 오프라인으로 열림 · 폰 설치 확인은 아직,완료,web/sw.js
+2026-12-09,하민,Docs,README 소개 문구,'교육과정과 별개로 직접 기획해' → '2인 팀 프로젝트 · 기획부터 데이터 · 모델 · 웹 배포까지 둘이 함께' (#48),완료,README.md
+2026-12-09,하민,Feat,알림 화면 (README 배너처럼),확정된 동안 경고 삼각형 + 소리 물결 · '위험한 소리가 감지되었어요!' · 소리 이름 · 소리 설명 2줄(사이렌 · 경적) · 등급 · 확률 · 비슷한 소리 목록은 숨김 · 카드 높이 25rem 고정 (#49),완료,web/index.html · web/style.css · web/main.js
+2026-12-09,하민,Test,알림 화면 가짜 마이크 시험,합성 사이렌 + 경적 32초 · 분류기 방식 · 확정 때 알림 화면 → 끝나면 평소 화면 · 1초마다 잰 칸 높이 34번 모두 같음(상태 51 · 카드 400 · 소리 크기 133px),완료,web/
+2026-12-09,하민,Chore,브랜치 정리,Merge된 원격 브랜치 5개 삭제 (web/pwa · docs/readme-intro · docs/readme-v2 · docs/daily-1208-evening · web/alert-cooldown-slack),완료,
+2026-12-09,준형,Test,PR 검토 · Merge,#47 PWA · #48 README 소개 문구 · #49 알림 화면 Merge,완료,PR #47 · #48 · #49
