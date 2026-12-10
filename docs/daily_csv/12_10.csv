@@ -1,0 +1,10 @@
+﻿날짜,작성자,구분,항목,세부내용,상태,관련
+2026-12-10,하민,Perf,웹 코드 최적화 (#51),개발 정보 칸이 닫혀 있으면 YAMNet 방식의 임베딩(0.5초마다 약 15ms) · 방향 실험 계산 생략 · head_v1.json을 YAMNet 모델과 동시에 받기 · 매 프레임 같은 값 DOM 쓰기 생략 · 오디오 버퍼 복사 줄이기 · 모델 주소 preconnect · sw.js 오프라인 목록에 아이콘 2개 추가(VERSION v2) · 감지 · 알림 동작은 그대로,완료,web/main.js · web/head.js · web/capture-worklet.js · web/sw.js · web/index.html
+2026-12-10,하민,Test,최적화 전후 가짜 마이크 비교,PC Chrome 가짜 마이크 · 사이렌+경적 32초 · main과 나란히 · 알림 4번(사이렌 · 사이렌 · 경적 · 경적) 같음 · 개발 칸 닫힘 기준 스크립트 시간 33초 동안 2.38초 → 1.40초 · 분류기 방식(?score=head)도 알림 같음,완료,web/
+2026-12-10,하민,Chore,잘못 올린 브랜치 정리,web/optimize를 다른 레포(kimchi-vision)에 push → PR 만들기 전에 원격 · 로컬 브랜치 삭제 후 소리결에 다시 올림,완료,
+2026-12-10,하민,Feat,기록(CSV) 기능 시도 (#52),개발 정보 칸 '기록 시작 / CSV 저장' 버튼 · 0.5초마다 판단 결과 저장(recorder.js) · 가짜 마이크로 동작 확인 → 프로젝트 범위가 커져서 이번에는 빼기로 결정 · 브랜치 삭제,취소,PR #52
+2026-12-10,하민,Docs,README 다음 할 일 (#53),감지 기록 · 통계 페이지(10초 요약 + 알림 순간 · 녹음 없음 · 폰 브라우저에만 저장)를 '한계 · 다음 할 일'에 추가 · 이번 범위에서는 제외,완료,README.md
+2026-12-10,하민,Chore,프로젝트 전체 점검 (#54),코드: 안 쓰는 CSS 삭제 · 변수 이름 겹침 수정 · lab 버전 설명 · Python f-string · 반복문 변수 / 문서: README PWA 반영 · 폴더 표(web/lab · notebooks · .github) · 기획서 '현재 구현 상태' 표 · architecture.html PWA 완료 · setup.md 브랜치 → PR 순서와 .venv-mp 설치 · git-workflow 데일리 규칙 / ESLint · ruff 0건 · 가짜 마이크 수정 전후 알림 같음,완료,README.md · docs/ · src/export_head.py · src/train_head.py · web/
+2026-12-10,하민,Chore,Contributors 정리,Claude 공동저자 줄이 든 옛 커밋 2개(5f418cd · c2ab8da)가 PC의 로컬 브랜치 docs/daily-1203-hamin에만 있어 브랜치 삭제 · 앞으로 커밋에 Claude 줄 넣지 않기로 함,완료,
+2026-12-10,준형,Test,PR 검토 · Merge,#51 웹 최적화 · #53 README 다음 할 일 · #54 프로젝트 점검 Merge,완료,PR #51 · #53 · #54
+2026-12-10,준형,Docs,범위 결정,기록(CSV) · 통계 기능은 프로젝트가 너무 커져서 다음 계획에만 적기로 의견,완료,
