@@ -5,7 +5,7 @@ import { loadModels, loadTargets, analyze, embed, MEDIAPIPE_VERSION } from './cl
 import { createStereoProbe, judgeStereo } from './stereo.js';
 import { createAlertEngine } from './alert.js';
 import { createApproachTracker, TREND_TEXT } from './approach.js';
-import { HEAD_URL, loadClassInfo, loadHead, runHead, scoreWithHead } from './head.js';
+import { HEAD_URL, loadClassInfo, fetchHeadJson, prepareHead, runHead, scoreWithHead } from './head.js';
 import { yamnetTables, headTables, calibrate } from './calibration.js';
 
 // ── 소리 크기 표시 설정 ──
@@ -62,6 +62,7 @@ const el = {
   headInfo: document.getElementById('headInfo'),
   flash: document.getElementById('flash'),
   flashText: document.getElementById('flashText'),
+  dev: document.querySelector('.dev-card'),
 };
 
 // 오디오 상태
@@ -113,6 +114,18 @@ function setModelStatus(text, isError = false) {
   el.modelStatus.classList.toggle('is-error', isError);
 }
 
+// 값이 바뀔 때만 DOM에 쓴다 (소리 크기는 매 프레임 갱신이라, 같은 값을 다시 써서 생기는 스타일 재계산을 줄임)
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+function setClass(node, name) {
+  if (node.className !== name) node.className = name;
+}
+
+// 개발 정보 칸이 열려 있는지. 닫혀 있으면 화면에 안 보이는 측정(방향 실험 · YAMNet 방식의 임베딩)은 건너뛴다
+// (알림 판단에는 쓰지 않는 값이라 감지 · 알림 동작은 그대로)
+const devOpen = () => el.dev.open;
+
 // ─────────────────────────── 소리 크기 ───────────────────────────
 
 function toPercent(db) {
@@ -148,16 +161,19 @@ function renderLevel(rawDb, now) {
   }
 
   const level = levelOf(shownDb);
-  el.db.textContent = shownDb <= MIN_DB + 0.5 ? `≤${MIN_DB}` : shownDb.toFixed(0);
-  el.label.textContent = level.text;
-  el.label.className = `level-label is-${level.key}`;
-  el.fill.className = `meter-fill is-${level.key}`;
+  setText(el.db, shownDb <= MIN_DB + 0.5 ? `≤${MIN_DB}` : shownDb.toFixed(0));
+  setText(el.label, level.text);
+  setClass(el.label, `level-label is-${level.key}`);
+  setClass(el.fill, `meter-fill is-${level.key}`);
   el.fill.style.width = `${toPercent(shownDb)}%`;
   el.peak.style.left = `calc(${toPercent(peakDb)}% - 3px)`;
-  el.meter.setAttribute('aria-valuenow', Math.round(Math.max(MIN_DB, shownDb)));
+  const valueNow = String(Math.round(Math.max(MIN_DB, shownDb)));
+  if (el.meter.getAttribute('aria-valuenow') !== valueNow) el.meter.setAttribute('aria-valuenow', valueNow);
 
   drawHistory(now);
 }
+
+let historyCtx = null; // 캔버스 2D 컨텍스트 (한 번만 가져옴)
 
 function drawHistory(now) {
   const canvas = el.canvas;
@@ -168,7 +184,7 @@ function drawHistory(now) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
   }
-  const ctx = canvas.getContext('2d');
+  const ctx = historyCtx ??= canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
@@ -188,7 +204,10 @@ function drawHistory(now) {
 
   // 최근 HISTORY_SECONDS 동안의 값
   const start = now - HISTORY_SECONDS * 1000;
-  history = history.filter((p) => p.t >= start);
+  // 오래된 값은 앞에서부터 뺀다 (매 프레임 새 배열을 만들던 filter 대신)
+  let old = 0;
+  while (old < history.length && history[old].t < start) old++;
+  if (old) history.splice(0, old);
   if (history.length < 2) return;
 
   ctx.strokeStyle = '#2862c9';
@@ -208,7 +227,7 @@ function loop(now) {
   history.push({ t: now, db: Number.isFinite(db) ? Math.max(db, MIN_DB) : MIN_DB });
   approach.push(db, now);
   renderLevel(db, now);
-  if (stereoProbe && now - lastStereoAt >= STEREO_EVERY_MS) {
+  if (stereoProbe && devOpen() && now - lastStereoAt >= STEREO_EVERY_MS) {
     lastStereoAt = now;
     renderStereo(db);
   }
@@ -250,6 +269,8 @@ function resetStereo() {
 async function prepareClassifier() {
   try {
     const t0 = performance.now();
+    // 분류기 파일(약 2.6MB)은 모델과 같이 받기 시작한다 (전에는 모델이 다 준비된 뒤에 받기 시작했음)
+    const headLoading = fetchHead();
     let models;
     [models, targets] = await Promise.all([loadModels(), loadTargets()]);
     ({ classifier, embedder } = models);
@@ -260,23 +281,31 @@ async function prepareClassifier() {
     el.embedInfo.textContent = embedder
       ? `임베딩: 준비 완료 (MediaPipe ${MEDIAPIPE_VERSION}) · 감지를 시작하면 0.5초마다 1,024개를 꺼내요`
       : `임베딩: 모델을 불러오지 못했어요 (${models.embedderError?.message ?? '알 수 없음'}) · 분류는 그대로 동작`;
-    await prepareHeadModel();
+    await prepareHeadModel(headLoading);
   } catch (err) {
     console.error(err);
     setModelStatus('소리 분류 모델을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요. (소리 크기는 계속 볼 수 있어요)', true);
   }
 }
 
+// 분류기 파일 읽기 시작 (확인 · 준비는 prepareHeadModel에서). 실패해도 여기서는 오류를 내지 않고 넘긴다
+function fetchHead() {
+  const t0 = performance.now();
+  return Promise.all([loadClassInfo(), fetchHeadJson(HEAD_URL)])
+    .then(([info, raw]) => ({ info, raw, ms: performance.now() - t0 }), (error) => ({ error }));
+}
+
 // 작은 분류기 불러오기 (H6). 실패하면 YAMNet 방식만 쓰고, 알림은 그대로 동작
-async function prepareHeadModel() {
+async function prepareHeadModel(headLoading) {
   const headOption = el.scoreMode.querySelector('option[value="head"]');
   try {
+    const { info, raw, ms, error } = await headLoading;
+    if (error) throw error;
     const t0 = performance.now();
-    const info = await loadClassInfo();
     classNames = info.names;
-    head = await loadHead(HEAD_URL, info.ids);
+    head = prepareHead(raw, info.ids);
     calTables.head = headTables(head);
-    const loadMs = performance.now() - t0;
+    const loadMs = ms + (performance.now() - t0); // 받기 + 확인 · 준비
     headOption.disabled = !embedder; // 분류기 입력이 임베딩이라 임베딩 모델이 없으면 못 씀
     el.headInfo.textContent =
       `분류기: ${head.name} (${head.model} · ${[1024, ...head.layers.map((L) => L.out)].join('→')})` +
@@ -304,10 +333,12 @@ function setScoreMode(mode) {
 
 // AudioWorklet에서 2048 샘플씩 들어오는 소리를 최근 0.975초 버퍼에 쌓는다
 function onAudioChunk(chunk) {
-  for (let i = 0; i < chunk.length; i++) {
-    ring[ringPos] = chunk[i];
-    ringPos = (ringPos + 1) % ring.length;
-  }
+  // 한 샘플씩 나머지 연산하던 것을 끝까지 / 앞부분 두 번 복사로 (결과는 같음)
+  const src = chunk.length > ring.length ? chunk.subarray(chunk.length - ring.length) : chunk;
+  const first = Math.min(src.length, ring.length - ringPos);
+  ring.set(src.subarray(0, first), ringPos);
+  ring.set(src.subarray(first), 0);
+  ringPos = (ringPos + src.length) % ring.length;
   ringFilled = Math.min(ring.length, ringFilled + chunk.length);
   sinceLastClassify += chunk.length;
 
@@ -328,10 +359,14 @@ function classifyNow() {
 
   // 같은 0.975초로 임베딩 1개 (분류기 방식의 입력, YAMNet 방식에서도 개발 정보 칸에 표시)
   lastEmbedding = null; // 이번 구간 임베딩이 없으면 지난 구간 것을 쓰지 않게
-  if (embedder) {
+  // YAMNet 방식에서 임베딩은 개발 정보 칸 표시용뿐이라 칸이 닫혀 있으면 건너뛴다 (0.5초마다 약 13~20ms 절약)
+  if (embedder && (scoreMode === 'head' || devOpen())) {
     const t1 = performance.now();
     const { vector, windows } = embed(embedder, windowed, audioCtx.sampleRate);
     renderEmbedding(vector, windows, performance.now() - t1);
+  } else {
+    delete el.info.dataset.embedMs; // 계산하지 않은 구간 시간이 합계에 남지 않게
+    delete el.info.dataset.embedWindows;
   }
 
   let result;
@@ -416,25 +451,34 @@ function renderSound({ top, targets: scored, mode }) {
     el.soundDetail.textContent = '알림 대상 아님 · 기준 아래';
   }
 
-  el.topList.replaceChildren(
-    ...top.map((t) => {
-      const li = document.createElement('li');
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = t.name;
-      li.title = `${t.name} ${Math.round(t.score * 100)}%`;
-      li.append(name);
-      const score = document.createElement('span');
-      score.className = 'score';
-      score.textContent = `${Math.round(t.score * 100)}%`;
-      li.append(score);
-      return li;
-    }),
-  );
+  renderTopList(top);
 
   renderTrend(approach.judge(showing?.id ?? null));
 
   updateInfo();
+}
+
+// 비슷한 소리 순위: 줄을 매번 새로 만들지 않고 있는 줄의 글자만 바꾼다 (0.5초마다 갱신)
+function renderTopList(top) {
+  const rows = el.topList.children;
+  if (rows.length !== top.length || rows[0]?.classList.contains('top-empty')) {
+    el.topList.replaceChildren(...top.map(() => {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.className = 'name';
+      const score = document.createElement('span');
+      score.className = 'score';
+      li.append(name, score);
+      return li;
+    }));
+  }
+  top.forEach((t, i) => {
+    const li = rows[i];
+    const pct = `${Math.round(t.score * 100)}%`;
+    li.title = `${t.name} ${pct}`;
+    setText(li.firstChild, t.name);
+    setText(li.lastChild, pct);
+  });
 }
 
 // 확정된 사이렌·경적이 화면에 있을 때만 '가까워지는 중 / 멀어지는 중'을 덧붙인다 (애매하면 빈칸)
@@ -672,6 +716,8 @@ function stop() {
 el.start.addEventListener('click', start);
 el.stop.addEventListener('click', stop);
 el.scoreMode.addEventListener('change', () => setScoreMode(el.scoreMode.value));
+// 개발 정보 칸을 열면 방향 실험 값을 바로 다시 잰다 (닫혀 있는 동안은 재지 않음)
+el.dev.addEventListener('toggle', () => { if (devOpen()) lastStereoAt = 0; });
 
 // 페이지를 열자마자 모델을 미리 불러 둔다 (처음 한 번 약 25MB)
 prepareClassifier();

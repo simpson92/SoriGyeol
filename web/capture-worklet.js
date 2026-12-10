@@ -20,7 +20,9 @@ class CaptureProcessor extends AudioWorkletProcessor {
         this.filled += n;
         offset += n;
         if (this.filled === CHUNK) {
-          this.port.postMessage(this.buffer.slice(0));
+          // 복사본의 메모리를 그대로 넘긴다 (transfer: 메인 스레드에서 한 번 더 복사하지 않음)
+          const out = this.buffer.slice(0);
+          this.port.postMessage(out, [out.buffer]);
           this.filled = 0;
         }
       }

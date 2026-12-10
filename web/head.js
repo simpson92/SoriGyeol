@@ -18,10 +18,14 @@ export async function loadClassInfo(url = 'classes.json') {
 
 // 분류기 파일 읽기 + 확인 6가지. 하나라도 틀리면 throw → 부르는 쪽은 YAMNet 방식으로
 export async function loadHead(url, knownIds) {
+  return prepareHead(await fetchHeadJson(url), knownIds);
+}
+
+// 파일만 받기 (확인 · 준비 전). main.js가 모델과 같이 미리 받아 둘 때 씀
+export async function fetchHeadJson(url = HEAD_URL) {
   const res = await fetch(url, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`분류기 파일을 읽지 못했어요 (${res.status})`);
-  const head = await res.json();
-  return prepareHead(head, knownIds);
+  return res.json();
 }
 
 // fetch 없이 확인 · 준비만 (node 시험용으로 따로 둠)
