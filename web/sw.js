@@ -4,7 +4,7 @@
 // - MediaPipe · YAMNet 모델(CDN): 저장본 먼저 → 없으면 받아서 저장 (주소에 버전이 있어 내용이 바뀌지 않음, 약 25MB)
 // 화면 파일 목록이나 저장 방식을 바꾸면 VERSION을 올린다 (예전 저장본은 activate에서 지움).
 
-const VERSION = 'v1';
+const VERSION = 'v2'; // v2: 아이콘 2개 추가 (12-09)
 const SHELL = `sorigyeol-shell-${VERSION}`;
 const MODELS = `sorigyeol-models-${VERSION}`;
 
@@ -29,6 +29,8 @@ const SHELL_FILES = [
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/icon-maskable-512.png', // manifest.json의 maskable 아이콘 (오프라인 설치용)
+  './icons/apple-touch-icon.png',  // index.html의 iPhone 홈 화면 아이콘
 ];
 
 // 저장본을 먼저 쓰는 외부 주소 (MediaPipe 0.10.21 · YAMNet 모델)

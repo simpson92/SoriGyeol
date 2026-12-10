@@ -10,6 +10,9 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="소리결">
+  <!-- 모델(약 25MB)을 받는 두 곳에 미리 연결해 두어 첫 로딩을 앞당긴다 (classifier.js · sw.js의 주소) -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://storage.googleapis.com" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="main.js"></script>
   <script type="module" src="pwa.js"></script>
