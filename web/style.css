@@ -502,6 +502,15 @@ body {
 .btn-primary:disabled { background: #c8cfdf; border-color: #c8cfdf; }
 .btn:not(.btn-primary):not(:disabled) { border-color: var(--ink); }
 .btn:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+/* 개발 정보 칸의 작은 버튼 (기록 시작 · CSV 저장) */
+.btn-small {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  margin-right: 6px;
+  font-size: 0.8rem;
+  border-radius: 10px;
+}
 
 /* ── 알림 화면 깜빡임 ── */
 /* 초당 2회(0.5초 주기)로 3번 깜빡임: 광과민 발작 기준(초당 3회 초과 금지)보다 느리게 */

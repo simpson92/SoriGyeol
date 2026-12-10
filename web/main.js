@@ -7,6 +7,7 @@ import { createAlertEngine } from './alert.js';
 import { createApproachTracker, TREND_TEXT } from './approach.js';
 import { HEAD_URL, loadClassInfo, fetchHeadJson, prepareHead, runHead, scoreWithHead } from './head.js';
 import { yamnetTables, headTables, calibrate } from './calibration.js';
+import { createRecorder } from './recorder.js';
 
 // ── 소리 크기 표시 설정 ──
 const MIN_DB = -80;          // 화면에 표시할 가장 작은 값
@@ -60,6 +61,9 @@ const el = {
   embedInfo: document.getElementById('embedInfo'),
   scoreMode: document.getElementById('scoreMode'),
   headInfo: document.getElementById('headInfo'),
+  recToggle: document.getElementById('recToggle'),
+  recSave: document.getElementById('recSave'),
+  recInfo: document.getElementById('recInfo'),
   flash: document.getElementById('flash'),
   flashText: document.getElementById('flashText'),
   dev: document.querySelector('.dev-card'),
@@ -94,6 +98,7 @@ let ringFilled = 0;
 let sinceLastClassify = 0;
 const alertEngine = createAlertEngine();
 const approach = createApproachTracker(); // 가까워지는 중 / 멀어지는 중
+const recorder = createRecorder();         // 기록(CSV), 개발 정보 칸의 버튼으로 시작 · 저장
 let wakeLock = null;
 let flashTimer = null;
 
@@ -427,7 +432,7 @@ function renderSound({ top, targets: scored, mode }) {
   // mode도 붙여 둠 → 화면에 2초 유지하는 동안에도 확정 때 방식의 변환표로 표시
   const tables = tablesFor(mode);
   const ranked = scored.map((t) => ({ ...t, mode, rank: calibrate(tables, t.id, t.score)?.prob }));
-  const { fire, alertTarget, showing, pending } = alertEngine.update(ranked, now);
+  const { fire, fired, alertTarget, showing, pending } = alertEngine.update(ranked, now);
 
   // 진동 · 깜빡임은 이번에 울릴 소리 기준 (카드에 보이는 소리가 재알림 대기 중이면 서로 다를 수 있음)
   if (fire) notify(alertTarget);
@@ -453,7 +458,12 @@ function renderSound({ top, targets: scored, mode }) {
 
   renderTopList(top);
 
-  renderTrend(approach.judge(showing?.id ?? null));
+  const trend = approach.judge(showing?.id ?? null);
+  renderTrend(trend);
+
+  // 기록 중이면 이번 판단을 한 줄 추가 (dB는 가장 최근 프레임 값)
+  recorder.add({ mode, top, scored, fired, showing, pending, trend, db: history.at(-1)?.db });
+  renderRecInfo();
 
   updateInfo();
 }
@@ -716,6 +726,27 @@ function stop() {
 el.start.addEventListener('click', start);
 el.stop.addEventListener('click', stop);
 el.scoreMode.addEventListener('change', () => setScoreMode(el.scoreMode.value));
+
+// ─────────────────────────── 기록(CSV) ───────────────────────────
+
+function renderRecInfo() {
+  el.recToggle.textContent = recorder.recording ? '기록 멈춤' : '기록 시작';
+  el.recSave.disabled = recorder.count === 0;
+  el.recInfo.textContent = recorder.recording
+    ? `기록 중 · ${recorder.count}줄 (${recorder.seconds.toFixed(0)}초) · 감지 중일 때 0.5초마다 1줄`
+    : recorder.count
+      ? `기록 ${recorder.count}줄 · 'CSV 저장'으로 내려받아요`
+      : '기록: 감지 중 0.5초마다 판단 결과를 모아 CSV로 저장해요 (폰 실측용)';
+}
+
+el.recToggle.addEventListener('click', () => {
+  if (recorder.recording) recorder.stop();
+  else recorder.start();
+  renderRecInfo();
+});
+el.recSave.addEventListener('click', () => recorder.download());
+renderRecInfo();
+
 // 개발 정보 칸을 열면 방향 실험 값을 바로 다시 잰다 (닫혀 있는 동안은 재지 않음)
 el.dev.addEventListener('toggle', () => { if (devOpen()) lastStereoAt = 0; });
 
