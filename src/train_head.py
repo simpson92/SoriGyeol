@@ -399,7 +399,7 @@ def main():
          "- 평가 규칙: eval_yamnet.py와 같음 (0.5초마다 · 3번 중 2번 · 같은 소리 5초 재알림 금지 · 파일 단위)",
          f"- 멈출 시점 · threshold · 변환표 · 추천 모델은 val({sel})로 고르고 test로 보고: 재현율 목표 ≥ {args.target_recall} / "
          f"오알림 목표 시간당 ≤ {args.max_fa}회 (클래스마다)",
-         f"- 비교 기준 `yamnet` = YAMNet 그대로(max), `지금 웹` = classes.yaml threshold "
+         "- 비교 기준 `yamnet` = YAMNet 그대로(max), `지금 웹` = classes.yaml threshold "
          + " / ".join(f"{web_th[c]}" for c in alert), ""]
 
     R += ["## 1. 학습", "",
@@ -413,7 +413,7 @@ def main():
     R += ["## 2. 알림 전체 (클래스 기준을 같이 적용) — YAMNet 그대로 vs 작은 분류기", "",
           ev.md_table(table), "",
           f"- **추천 모델: `{best}`** (val 오알림 목표에서 {' · '.join(alert)} 재현율 평균이 가장 높음, test는 보지 않고 고름)",
-          f"- 추천 threshold (오알림 목표): " + " · ".join(f"{c} {best_th[c]:g}" for c in alert), ""]
+          "- 추천 threshold (오알림 목표): " + " · ".join(f"{c} {best_th[c]:g}" for c in alert), ""]
 
     R += ["## 3. 조각 단위 구분력 (test keep 조각, AUC)", "", ev.md_table(pd.DataFrame(auc_rows)), ""]
     R += ["## 4. test 소분류별 재현율", "", ev.md_table(pd.DataFrame(sub_rows)), ""]

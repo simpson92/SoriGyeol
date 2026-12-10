@@ -203,10 +203,10 @@ function drawHistory(now) {
   ctx.setLineDash([]);
 
   // 최근 HISTORY_SECONDS 동안의 값
-  const start = now - HISTORY_SECONDS * 1000;
+  const from = now - HISTORY_SECONDS * 1000;
   // 오래된 값은 앞에서부터 뺀다 (매 프레임 새 배열을 만들던 filter 대신)
   let old = 0;
-  while (old < history.length && history[old].t < start) old++;
+  while (old < history.length && history[old].t < from) old++;
   if (old) history.splice(0, old);
   if (history.length < 2) return;
 
@@ -214,7 +214,7 @@ function drawHistory(now) {
   ctx.lineWidth = 2;
   ctx.beginPath();
   history.forEach((p, i) => {
-    const x = ((p.t - start) / (HISTORY_SECONDS * 1000)) * w;
+    const x = ((p.t - from) / (HISTORY_SECONDS * 1000)) * w;
     const yy = y(p.db);
     if (i === 0) ctx.moveTo(x, yy);
     else ctx.lineTo(x, yy);

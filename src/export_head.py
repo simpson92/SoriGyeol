@@ -168,7 +168,7 @@ def main():
     print("threshold " + " · ".join(f"{c} {v:g}" for c, v in th.items())
           + f" · 변환표 {cal['eval']['set']} 파일 {cal['eval']['n']}개 ({cal['eval']['date']}) · 점 "
           + " · ".join(f"{c} {len(v['x'])}개" for c, v in calibration["classes"].items()))
-    for c, s, y in zip(names, check_info, check_y):
+    for s, y in zip(check_info, check_y):
         print(f"check {s} → " + " · ".join(f"{n} {v:.4f}" for n, v in zip(names, y)))
     print(f"웹 확인 6가지 통과 · float32 다시 계산 차이 {diff:.1e} (기준 {TOL:g})")
     print(f"저장: {out.relative_to(ROOT)} ({out.stat().st_size / 1e6:.2f}MB)")
