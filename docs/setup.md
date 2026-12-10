@@ -159,6 +159,23 @@ GPU True
 
 ---
 
+## 9. (YAMNet 점수 · 임베딩을 뽑을 때만) `.venv-mp`
+
+`src/extract_yamnet.py` · `snr_test.py extract` · `eval_recordings.py extract`는 MediaPipe **0.10.21**이 필요해요. 이 버전은 numpy 1.x를 요구해서 위의 `.venv`(numpy 2)와 **따로** 만들어요. (11-23 학원 PC에서 실행한 명령, [개발 일지](devlog.md) 참고)
+
+```bash
+sudo apt install -y libgles2 libegl1 libgl1
+uv venv --python 3.11 .venv-mp
+uv pip install --python .venv-mp/bin/python "mediapipe==0.10.21" pandas soundfile tqdm pyyaml scikit-learn matplotlib
+mkdir -p models/yamnet
+wget -q -O models/yamnet/yamnet.tflite https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite
+wget -q -O models/yamnet/yamnet_embedding_metadata.tflite "https://storage.googleapis.com/mediapipe-assets/yamnet_embedding_metadata.tflite?generation=1668295071595506"
+```
+
+✅ 확인: `.venv-mp/bin/python src/extract_yamnet.py --limit-files 20` 이 에러 없이 끝나면 OK
+
+---
+
 ## 매번 작업 시작할 때
 
 ```bash
@@ -173,11 +190,14 @@ git pull
 
 ## 작업 올릴 때
 
+`main`에 바로 push하지 않고 **브랜치 → PR → 상대가 Merge**해요. 순서와 브랜치 이름은 [Git 작업 규칙](git-workflow.md)을 따라요.
+
 ```bash
+git switch -c web/작업이름      # 작업 시작 전에 (main에서)
 git add 바꾼파일
 git status
-git commit -m "무엇을 했는지 한 줄로"
-git push
+git commit -m "feat(web): 무엇을 했는지 한 줄로"
+git push -u origin web/작업이름
 ```
 
 ## 주의할 점

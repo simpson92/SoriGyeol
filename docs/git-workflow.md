@@ -77,3 +77,4 @@ git push origin --delete web/작업이름   # GitHub에서 Delete branch를 눌�
 - `data/`, `models/`, `.venv/`는 커밋하지 않는다 (`.gitignore`에 등록됨).
 - 이미 push한 커밋은 `--amend`나 `reset`으로 고치지 않는다. 다른 사람이 받은 기록과 어긋난다. 고칠 게 있으면 새 커밋으로 고친다.
 - `docs/devlog.md`는 하루 한 사람이 정리해서 올린다 (두 사람이 동시에 끝에 추가하면 충돌이 잘 난다).
+- 데일리 CSV(`docs/daily_csv/MM_DD.csv`)와 devlog는 작업 PR에 넣지 않고, **하루 끝에 한 번** 별도 브랜치 `docs/daily-MMDD`로 올린다 (12-03 정함, [개발 일지](devlog.md) 참고).
