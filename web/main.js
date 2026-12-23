@@ -86,7 +86,7 @@ let lastEmbedding = null;    // 최근 0.975초 임베딩 1,024개 (H6 작은 �
 let targets = [];            // 알림 대상 클래스 (web/classes.json에서 읽음)
 let head = null;             // 작은 분류기 (web/models/head_v1.json, 못 불러오면 null → YAMNet 방식만)
 let classNames = {};         // id → 한국어 이름 (배경 표시용)
-let scoreMode = 'yamnet';    // 'yamnet' = YAMNet 라벨 묶음 max · 'head' = 임베딩 → 분류기 (개발 정보 칸에서 전환)
+let scoreMode = 'yamnet';    // 'yamnet' = YAMNet 라벨 묶음 max · 'head' = 임베딩 → 분류기. 분류기가 준비되면 'head'가 기본 (12-23)
 let calTables = { yamnet: new Map(), head: new Map() }; // 점수 → 확률 변환표 (방식마다 따로, H3)
 let ring = null;            // 최근 1초 오디오 (원형 버퍼)
 let ringPos = 0;
@@ -311,8 +311,8 @@ async function prepareHeadModel(headLoading) {
       `분류기: ${head.name} (${head.model} · ${[1024, ...head.layers.map((L) => L.out)].join('→')})` +
       ` · 불러오기 ${loadMs.toFixed(0)}ms · checkDiff ${head.checkDiff.toExponential(1)} (1e-4 이하 통과)` +
       (embedder ? '' : ' · 임베딩 모델이 없어 쓸 수 없어요');
-    // 폰 시험용: 주소 끝에 ?score=head를 붙이면 분류기 방식으로 시작
-    if (embedder && new URLSearchParams(location.search).get('score') === 'head') setScoreMode('head');
+    // 기본은 분류기 방식 (12-23). 다른 소리 순위(YAMNet 521종)도 보려면 주소 끝 ?score=yamnet 또는 개발 정보 칸에서 전환
+    if (embedder && new URLSearchParams(location.search).get('score') !== 'yamnet') setScoreMode('head');
   } catch (err) {
     console.error('분류기 실패:', err);
     head = null;
